@@ -25,6 +25,7 @@ function NavIcon({ code }: { code: string }) {
     AD: <svg {...common}><path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg>,
     BO: <svg {...common}><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>,
     ST: <svg {...common}><circle cx="9" cy="8" r="3"/><path d="M3.5 20c.6-4 2.5-6 5.5-6s4.9 2 5.5 6"/><circle cx="17" cy="9" r="2"/><path d="M15.5 14c2.8.2 4.5 2 5 5"/></svg>,
+    PG: <svg {...common}><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.6-4.2 2.5-6.3 5.5-6.3s4.9 2.1 5.5 6.3"/><path d="M14 14.5c3 .2 5 2 5.5 5.5"/></svg>,
     SF: <svg {...common}><circle cx="12" cy="8" r="3.5"/><path d="M5 21c.8-4.4 3.1-6.5 7-6.5s6.2 2.1 7 6.5"/></svg>,
     HR: <svg {...common}><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6V4h8v2M3 11h18"/></svg>,
     CL: <svg {...common}><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>,
