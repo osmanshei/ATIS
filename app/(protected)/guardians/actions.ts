@@ -82,7 +82,7 @@ export async function updateGuardianAction(formData: FormData) {
   const { data: current, error: loadError } = await supabase
     .from("guardians")
     .select(
-      "id,full_name,email,mobile,whatsapp_number,occupation,address,city,country,nationality,preferred_language,preferred_contact_method,employer,job_title,work_email,work_phone",
+      "id,user_id,full_name,email,mobile,whatsapp_number,occupation,address,city,country,nationality,preferred_language,preferred_contact_method,employer,job_title,work_email,work_phone",
     )
     .eq("id", guardianId)
     .eq("school_id", profile.school_id)
@@ -117,6 +117,19 @@ export async function updateGuardianAction(formData: FormData) {
   if (changedFields.length) {
     try {
       const admin = createAdminClient();
+      if (
+        current.user_id &&
+        (changedFields.includes("full_name") || changedFields.includes("mobile"))
+      ) {
+        const { error: profileSyncError } = await admin
+          .from("profiles")
+          .update({ full_name: payload.full_name, mobile: payload.mobile })
+          .eq("user_id", current.user_id)
+          .eq("school_id", profile.school_id)
+          .eq("role", "parent");
+        if (profileSyncError) auditWarning = true;
+      }
+
       const { error: auditError } = await admin.from("audit_logs").insert({
         school_id: profile.school_id,
         actor_user_id: user.id,
@@ -125,7 +138,7 @@ export async function updateGuardianAction(formData: FormData) {
         entity_id: guardianId,
         details: { changed_fields: changedFields },
       });
-      auditWarning = Boolean(auditError);
+      auditWarning = auditWarning || Boolean(auditError);
     } catch {
       auditWarning = true;
     }
@@ -139,7 +152,7 @@ export async function updateGuardianAction(formData: FormData) {
   if (auditWarning) {
     redirect(
       "/guardians/" + guardianId + "/edit?warning=" +
-        encodeURIComponent("The contact details were saved, but the audit log could not be updated. Please notify an administrator."),
+        encodeURIComponent("The contact details were saved, but the parent portal profile or audit log could not be synchronised. Please notify an administrator."),
     );
   }
 
