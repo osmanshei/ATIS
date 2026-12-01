@@ -74,7 +74,7 @@ export default async function EditGuardianPage({
       {query.warning ? <div className="notice error">{query.warning}</div> : null}
 
       <div className="notice">
-        This is one shared guardian record. Updating a phone number or email here updates the contact used for every linked student and future SMS reminders.
+        This is one shared guardian record. Updating a phone number or email here updates the contact used for every linked student and future SMS reminders. It does not change the parent's ATIS username or password.
       </div>
 
       <form className="form-card" action={updateGuardianAction}>
