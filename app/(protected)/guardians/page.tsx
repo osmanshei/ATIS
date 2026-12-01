@@ -104,16 +104,13 @@ export default async function GuardiansPage({
     rowsQuery = rowsQuery.or(filter);
   }
 
-  const [{ count, error: countError }, { data, error }] = await Promise.all([
-    countQuery,
-    rowsQuery
-      .order("full_name")
-      .range((requestedPage - 1) * PAGE_SIZE, requestedPage * PAGE_SIZE - 1),
-  ]);
-
+  const { count, error: countError } = await countQuery;
   const total = count || 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(requestedPage, pageCount);
+  const { data, error } = await rowsQuery
+    .order("full_name")
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   const rows = (data || []) as any[];
 
   const guardianIds = rows.map((row) => row.id);
