@@ -11,6 +11,7 @@ import {
   type SmsCategory,
 } from "@/lib/sms/recipients";
 import {
+  getSmsCreditBalance,
   getSmsDeliveryReport,
   getSmsSender,
   SmsOnlineGhError,
@@ -513,6 +514,16 @@ export async function refreshSmsDeliveryReportAction(batchId: string) {
 
     revalidatePath("/communications");
     return { ok: true as const, status, updatedCount: updates.length };
+  } catch (error) {
+    return { ok: false as const, message: cleanError(error) };
+  }
+}
+
+
+export async function getSmsCreditBalanceAction() {
+  await requireProfile(["admin", "supervisor"]);
+  try {
+    return { ok: true as const, ...(await getSmsCreditBalance()) };
   } catch (error) {
     return { ok: false as const, message: cleanError(error) };
   }

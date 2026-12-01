@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  getSmsCreditBalanceAction,
   loadSmsRecipientsAction,
   refreshSmsDeliveryReportAction,
   sendSmsBatchAction,
@@ -75,6 +76,9 @@ export function CommunicationsClient(props: {
   const [notice, setNotice] = useState<{ kind: "success" | "error" | "info"; text: string } | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [refreshingBatch, setRefreshingBatch] = useState("");
+  const [creditBalance, setCreditBalance] = useState<{ balance: number; model: string; currencyName: string | null; currencyCode: string | null } | null>(null);
+  const [creditLoading, setCreditLoading] = useState(false);
+  const [creditError, setCreditError] = useState("");
 
   const canSend = category === "fee" ? props.canSendFee : props.canSendGeneral;
   const senderId = category === "fee" ? "ATIS FEES" : "ATIS_GH";
@@ -219,6 +223,28 @@ export function CommunicationsClient(props: {
     }
   }
 
+  async function refreshCreditBalance() {
+    setCreditLoading(true);
+    setCreditError("");
+    try {
+      const result = await getSmsCreditBalanceAction();
+      if (result.ok) {
+        setCreditBalance({
+          balance: result.balance,
+          model: result.model,
+          currencyName: result.currencyName,
+          currencyCode: result.currencyCode,
+        });
+      } else {
+        setCreditError(result.message);
+      }
+    } catch {
+      setCreditError("The SMS account balance could not be checked.");
+    } finally {
+      setCreditLoading(false);
+    }
+  }
+
   async function refreshDelivery(batchId: string) {
     setRefreshingBatch(batchId);
     setNotice(null);
@@ -276,6 +302,22 @@ export function CommunicationsClient(props: {
               <span>Assigned sender ID</span>
               <strong>{senderId}</strong>
               <small>Set automatically by message category</small>
+              {props.canSendGeneral ? (
+                <div className={styles.creditRow}>
+                  <span>SMS account credit</span>
+                  <strong>
+                    {creditBalance
+                      ? creditBalance.model === "quantity"
+                        ? creditBalance.balance.toLocaleString("en-GH") + " SMS credits"
+                        : (creditBalance.currencyCode || creditBalance.currencyName || "Account") + " " + creditBalance.balance.toFixed(2)
+                      : "Not checked"}
+                  </strong>
+                  <button type="button" onClick={refreshCreditBalance} disabled={creditLoading}>
+                    {creditLoading ? "Checking…" : "Check balance"}
+                  </button>
+                  {creditError ? <small>{creditError}</small> : null}
+                </div>
+              ) : null}
             </div>
           </div>
 

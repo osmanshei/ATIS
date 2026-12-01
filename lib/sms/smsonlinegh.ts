@@ -194,3 +194,48 @@ export async function getSmsDeliveryReport(batchId: string): Promise<SmsProvider
   const payload = await parseProviderResponse(response);
   return providerDestinations(payload?.data || {});
 }
+
+
+export async function getSmsCreditBalance(): Promise<{
+  balance: number;
+  model: string;
+  currencyName: string | null;
+  currencyCode: string | null;
+}> {
+  const apiKey = getApiKey();
+  const baseUrl = getBaseUrl();
+
+  let response: Response;
+  try {
+    response = await fetch(baseUrl + "/report/balance", {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+        Authorization: "key " + apiKey,
+      },
+      signal: AbortSignal.timeout(15000),
+      cache: "no-store",
+    });
+  } catch {
+    throw new SmsOnlineGhError(
+      "The SMSOnlineGH credit balance could not be reached.",
+      "unknown",
+    );
+  }
+
+  const payload = await parseProviderResponse(response);
+  const data = payload?.data || {};
+  const balance = Number(data.balance);
+
+  if (!Number.isFinite(balance)) {
+    throw new SmsOnlineGhError("SMSOnlineGH returned an invalid credit balance.", "unknown");
+  }
+
+  return {
+    balance,
+    model: String(data.model || "quantity"),
+    currencyName: data.currencyName ? String(data.currencyName) : null,
+    currencyCode: data.currencyCode ? String(data.currencyCode) : null,
+  };
+}

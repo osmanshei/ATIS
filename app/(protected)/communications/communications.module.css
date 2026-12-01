@@ -395,3 +395,39 @@
     width: 100%;
   }
 }
+
+
+.creditRow {
+  display: grid;
+  gap: 4px;
+  padding-top: 9px;
+  margin-top: 5px;
+  border-top: 1px solid var(--line);
+}
+
+.creditRow span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.creditRow strong {
+  color: var(--green-900);
+  font-size: 13px;
+}
+
+.creditRow button {
+  justify-self: start;
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--green-800);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.creditRow button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
