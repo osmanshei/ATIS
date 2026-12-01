@@ -128,7 +128,7 @@ export default async function GuardianDetailPage({
           <div>
             <h2 className="section-title">Linked students</h2>
             <p className="muted">
-              Changes to this guardian's contact details apply to all students linked to this record.
+              Changes to this guardian's contact details apply to all students linked to this record. They do not change the parent's ATIS username or password.
             </p>
           </div>
           <span className="tag">{linkedStudents.length} students</span>
