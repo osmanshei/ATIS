@@ -33,6 +33,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["admin", "supervisor", "clerk"],
   },
   {
+    href: "/guardians",
+    label: "Parents & Guardians",
+    short: "PG",
+    roles: ["admin", "supervisor", "clerk"],
+  },
+  {
     href: "/staff",
     label: "Staff",
     short: "SF",
