@@ -39,7 +39,7 @@ export default async function EditGuardianPage({
         .select("id,admission_number,first_name,middle_name,last_name,class_name,section")
         .eq("school_id", profile.school_id)
         .in("id", studentIds)
-    : { data: [], error: null };
+    : { data: [] };
 
   const studentMap = new Map(
     (students || []).map((student: any) => [
