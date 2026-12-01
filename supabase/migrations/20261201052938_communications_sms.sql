@@ -65,8 +65,12 @@ alter table public.sms_message_recipients enable row level security;
 revoke all privileges on table public.sms_message_batches from public, anon, authenticated;
 revoke all privileges on table public.sms_message_recipients from public, anon, authenticated;
 
-grant select, insert, update on table public.sms_message_batches to authenticated;
-grant select, insert, update on table public.sms_message_recipients to authenticated;
+-- Browser sessions may read permitted history, but all writes go through
+-- authenticated server actions using the server-only Supabase admin client.
+grant select on table public.sms_message_batches to authenticated;
+grant select on table public.sms_message_recipients to authenticated;
+grant select, insert, update on table public.sms_message_batches to service_role;
+grant select, insert, update on table public.sms_message_recipients to service_role;
 
 drop policy if exists sms_message_batches_read on public.sms_message_batches;
 create policy sms_message_batches_read
@@ -78,39 +82,6 @@ using (
   and (select public.current_app_role()) in ('admin', 'supervisor', 'accountant', 'clerk')
 );
 
-drop policy if exists sms_message_batches_insert on public.sms_message_batches;
-create policy sms_message_batches_insert
-on public.sms_message_batches
-for insert
-to authenticated
-with check (
-  school_id = (select public.current_school_id())
-  and created_by = (select auth.uid())
-  and (select public.current_app_role()) in ('admin', 'supervisor', 'clerk')
-);
-
-drop policy if exists sms_message_batches_update on public.sms_message_batches;
-create policy sms_message_batches_update
-on public.sms_message_batches
-for update
-to authenticated
-using (
-  school_id = (select public.current_school_id())
-  and (select public.current_app_role()) in ('admin', 'supervisor', 'clerk')
-  and (
-    (select public.current_app_role()) in ('admin', 'supervisor')
-    or created_by = (select auth.uid())
-  )
-)
-with check (
-  school_id = (select public.current_school_id())
-  and (select public.current_app_role()) in ('admin', 'supervisor', 'clerk')
-  and (
-    (select public.current_app_role()) in ('admin', 'supervisor')
-    or created_by = (select auth.uid())
-  )
-);
-
 drop policy if exists sms_message_recipients_read on public.sms_message_recipients;
 create policy sms_message_recipients_read
 on public.sms_message_recipients
@@ -119,55 +90,4 @@ to authenticated
 using (
   school_id = (select public.current_school_id())
   and (select public.current_app_role()) in ('admin', 'supervisor', 'clerk')
-);
-
-drop policy if exists sms_message_recipients_insert on public.sms_message_recipients;
-create policy sms_message_recipients_insert
-on public.sms_message_recipients
-for insert
-to authenticated
-with check (
-  school_id = (select public.current_school_id())
-  and (select public.current_app_role()) in ('admin', 'supervisor', 'clerk')
-  and exists (
-    select 1
-    from public.sms_message_batches b
-    where b.id = sms_message_recipients.batch_id
-      and b.school_id = sms_message_recipients.school_id
-      and b.created_by = (select auth.uid())
-  )
-);
-
-drop policy if exists sms_message_recipients_update on public.sms_message_recipients;
-create policy sms_message_recipients_update
-on public.sms_message_recipients
-for update
-to authenticated
-using (
-  school_id = (select public.current_school_id())
-  and (select public.current_app_role()) in ('admin', 'supervisor', 'clerk')
-  and exists (
-    select 1
-    from public.sms_message_batches b
-    where b.id = sms_message_recipients.batch_id
-      and b.school_id = sms_message_recipients.school_id
-      and (
-        b.created_by = (select auth.uid())
-        or (select public.current_app_role()) in ('admin', 'supervisor')
-      )
-  )
-)
-with check (
-  school_id = (select public.current_school_id())
-  and (select public.current_app_role()) in ('admin', 'supervisor', 'clerk')
-  and exists (
-    select 1
-    from public.sms_message_batches b
-    where b.id = sms_message_recipients.batch_id
-      and b.school_id = sms_message_recipients.school_id
-      and (
-        b.created_by = (select auth.uid())
-        or (select public.current_app_role()) in ('admin', 'supervisor')
-      )
-  )
 );

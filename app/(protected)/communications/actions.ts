@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireProfile } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   extractTemplateVariables,
-  formatStudentNames,
   loadSmsRecipients,
   normalizeGhanaPhone,
   renderFeeReminder,
@@ -18,7 +18,6 @@ import {
 } from "@/lib/sms/smsonlinegh";
 
 const SENDER_ROLES = ["admin", "supervisor", "clerk"] as const;
-const HISTORY_ROLES = ["admin", "supervisor", "accountant", "clerk"] as const;
 const ALLOWED_FEE_VARIABLES = new Set(["guardian", "students", "balance", "term", "class", "school"]);
 
 function cleanError(error: unknown): string {
@@ -51,6 +50,7 @@ function aggregateBatchStatus(statuses: string[]): "submitted" | "partial" | "de
 
 async function updateRecipientRows(
   supabase: any,
+  schoolId: string,
   updates: Array<{ id: string; values: Record<string, unknown> }>,
 ): Promise<void> {
   for (let index = 0; index < updates.length; index += 20) {
@@ -60,7 +60,8 @@ async function updateRecipientRows(
         supabase
           .from("sms_message_recipients")
           .update({ ...item.values, updated_at: new Date().toISOString() })
-          .eq("id", item.id),
+          .eq("id", item.id)
+          .eq("school_id", schoolId),
       ),
     );
     const failed = results.find((result) => result.error);
@@ -77,6 +78,9 @@ export async function loadSmsRecipientsAction(input: {
 
   if (input.category !== "fee" && input.category !== "general") {
     return { ok: false as const, error: "Choose a valid message category." };
+  }
+  if (input.category === "general" && profile.role === "clerk") {
+    return { ok: false as const, error: "General school announcements are restricted to Admin and Supervisor accounts." };
   }
 
   try {
@@ -118,6 +122,9 @@ export async function sendSmsBatchAction(input: {
   if (input.category !== "fee" && input.category !== "general") {
     return { ok: false as const, status: "failed" as const, retryable: true, message: "Choose a valid message category." };
   }
+  if (input.category === "general" && profile.role === "clerk") {
+    return { ok: false as const, status: "failed" as const, retryable: true, message: "General school announcements are restricted to Admin and Supervisor accounts." };
+  }
 
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotencyKey)
@@ -130,7 +137,14 @@ export async function sendSmsBatchAction(input: {
     return { ok: false as const, status: "failed" as const, retryable: true, message: "Select between 1 and 500 recipients." };
   }
 
-  const { data: existingBatch, error: existingError } = await supabase
+  let audit: ReturnType<typeof createAdminClient>;
+  try {
+    audit = createAdminClient();
+  } catch (error) {
+    return { ok: false as const, status: "failed" as const, retryable: true, message: cleanError(error) };
+  }
+
+  const { data: existingBatch, error: existingError } = await audit
     .from("sms_message_batches")
     .select("id,status,recipient_count")
     .eq("school_id", profile.school_id)
@@ -244,7 +258,7 @@ export async function sendSmsBatchAction(input: {
       };
     });
 
-    const { data: batch, error: batchError } = await supabase
+    const { data: batch, error: batchError } = await audit
       .from("sms_message_batches")
       .insert({
         school_id: profile.school_id,
@@ -260,7 +274,7 @@ export async function sendSmsBatchAction(input: {
       .single();
 
     if (batchError || !batch) {
-      const { data: racedBatch } = await supabase
+      const { data: racedBatch } = await audit
         .from("sms_message_batches")
         .select("id,status,recipient_count")
         .eq("school_id", profile.school_id)
@@ -294,16 +308,17 @@ export async function sendSmsBatchAction(input: {
       status: "queued",
     }));
 
-    const { data: insertedRecipients, error: recipientInsertError } = await supabase
+    const { data: insertedRecipients, error: recipientInsertError } = await audit
       .from("sms_message_recipients")
       .insert(recipientRows)
       .select("id,phone_number");
 
     if (recipientInsertError || !insertedRecipients?.length) {
-      await supabase
+      await audit
         .from("sms_message_batches")
         .update({ status: "failed", error_message: recipientInsertError?.message || "No recipient records were saved." })
-        .eq("id", batchId);
+        .eq("id", batchId)
+      .eq("school_id", profile.school_id);
       throw new Error(recipientInsertError?.message || "Unable to save the recipient audit records.");
     }
 
@@ -343,10 +358,10 @@ export async function sendSmsBatchAction(input: {
       };
     });
 
-    await updateRecipientRows(supabase, recipientUpdates);
+    await updateRecipientRows(audit, profile.school_id, recipientUpdates);
 
     const batchStatus = aggregateBatchStatus(recipientUpdates.map((item) => String(item.values.status)));
-    const { error: batchUpdateError } = await supabase
+    const { error: batchUpdateError } = await audit
       .from("sms_message_batches")
       .update({
         provider_batch_id: providerResponse.batchId,
@@ -354,7 +369,8 @@ export async function sendSmsBatchAction(input: {
         submitted_at: now,
         error_message: null,
       })
-      .eq("id", batchId);
+      .eq("id", batchId)
+      .eq("school_id", profile.school_id);
 
     if (batchUpdateError) throw new Error(batchUpdateError.message);
 
@@ -376,18 +392,20 @@ export async function sendSmsBatchAction(input: {
 
     if (batchId) {
       try {
-        await supabase
+        await audit
           .from("sms_message_recipients")
           .update({
             status: disposition,
             error_message: message,
             updated_at: new Date().toISOString(),
           })
-          .eq("batch_id", batchId);
-        await supabase
+          .eq("batch_id", batchId)
+          .eq("school_id", profile.school_id);
+        await audit
           .from("sms_message_batches")
           .update({ status: disposition, error_message: message })
-          .eq("id", batchId);
+          .eq("id", batchId)
+          .eq("school_id", profile.school_id);
       } catch {
         // Keep the original failure result. The audit row remains available for follow-up.
       }
@@ -406,17 +424,21 @@ export async function sendSmsBatchAction(input: {
 }
 
 export async function refreshSmsDeliveryReportAction(batchId: string) {
-  const { supabase, profile } = await requireProfile([...SENDER_ROLES]);
+  const { user, profile } = await requireProfile([...SENDER_ROLES]);
+  const audit = createAdminClient();
 
-  const { data: batch, error: batchError } = await supabase
+  const { data: batch, error: batchError } = await audit
     .from("sms_message_batches")
-    .select("id,provider_batch_id")
+    .select("id,provider_batch_id,created_by")
     .eq("school_id", profile.school_id)
     .eq("id", batchId)
     .maybeSingle();
 
   if (batchError || !batch) {
     return { ok: false as const, message: batchError?.message || "The SMS batch could not be found." };
+  }
+  if (profile.role === "clerk" && batch.created_by !== user.id) {
+    return { ok: false as const, message: "You can refresh delivery reports only for batches you submitted." };
   }
   if (!batch.provider_batch_id) {
     return { ok: false as const, message: "SMSOnlineGH has not supplied a delivery-report reference for this batch." };
@@ -428,9 +450,9 @@ export async function refreshSmsDeliveryReportAction(batchId: string) {
       return { ok: false as const, message: "No delivery details are available yet. Try again later." };
     }
 
-    const { data: recipients, error: recipientError } = await supabase
+    const { data: recipients, error: recipientError } = await audit
       .from("sms_message_recipients")
-      .select("id,phone_number")
+      .select("id,phone_number,status")
       .eq("school_id", profile.school_id)
       .eq("batch_id", batch.id);
 
@@ -449,7 +471,8 @@ export async function refreshSmsDeliveryReportAction(batchId: string) {
       const recipient = phone ? recipientByPhone.get(phone) : null;
       if (!recipient) return [];
 
-      const status = providerStatus(report.status?.label);
+      const reportedStatus = providerStatus(report.status?.label);
+      const status = recipient.status === "delivered" && reportedStatus !== "delivered" ? "delivered" : reportedStatus;
       const statusId = Number(report.status?.id);
       return [{
         id: recipient.id,
@@ -469,9 +492,9 @@ export async function refreshSmsDeliveryReportAction(batchId: string) {
       return { ok: false as const, message: "The report did not contain any destinations matching this batch." };
     }
 
-    await updateRecipientRows(supabase, updates);
+    await updateRecipientRows(audit, profile.school_id, updates);
 
-    const { data: currentStatuses, error: statusError } = await supabase
+    const { data: currentStatuses, error: statusError } = await audit
       .from("sms_message_recipients")
       .select("status")
       .eq("school_id", profile.school_id)
@@ -480,10 +503,11 @@ export async function refreshSmsDeliveryReportAction(batchId: string) {
     if (statusError) throw new Error(statusError.message);
 
     const status = aggregateBatchStatus((currentStatuses || []).map((row: any) => row.status));
-    const { error: updateError } = await supabase
+    const { error: updateError } = await audit
       .from("sms_message_batches")
       .update({ status, delivery_checked_at: now })
-      .eq("id", batch.id);
+      .eq("id", batch.id)
+      .eq("school_id", profile.school_id);
 
     if (updateError) throw new Error(updateError.message);
 

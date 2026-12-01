@@ -45,7 +45,7 @@ function money(value: number) {
 }
 
 function statusLabel(value: string) {
-  return value.replaceAll("_", " ").toLowerCase().replace(/\\b\\w/g, (letter) => letter.toUpperCase());
+  return value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 export function CommunicationsClient(props: {
@@ -132,7 +132,7 @@ export function CommunicationsClient(props: {
   const previewText = category === "general"
     ? message
     : previewRecipient
-      ? template.replace(/\\{\\$([A-Za-z_][A-Za-z0-9_]*)\\}/g, (_match, key: string) => {
+      ? template.replace(/\{\$([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, key: string) => {
           const values: Record<string, string> = {
             guardian: previewRecipient.guardianName,
             students: previewRecipient.studentNames,
@@ -335,7 +335,7 @@ export function CommunicationsClient(props: {
                 onChange={(event) => setTemplate(event.target.value)}
                 placeholder="Write the fee reminder. Use placeholders such as {$guardian}, {$students}, {$balance}, {$term}, {$class} and {$school}."
               />
-              <small className="muted">Supported placeholders: {$guardian}, {$students}, {$balance}, {$term}, {$class}, {$school}.</small>
+              <small className="muted">Supported placeholders: {"{$guardian}"}, {"{$students}"}, {"{$balance}"}, {"{$term}"}, {"{$class}"}, {"{$school}"}.</small>
             </div>
           ) : (
             <div className="field">
@@ -428,6 +428,7 @@ export function CommunicationsClient(props: {
                 sending ||
                 loadingRecipients ||
                 !selectedCount ||
+                selectedCount > 500 ||
                 !acknowledged ||
                 !props.databaseReady ||
                 !((category === "fee" ? template : message).trim())
