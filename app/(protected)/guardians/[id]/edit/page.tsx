@@ -14,22 +14,23 @@ export default async function EditGuardianPage({
   const query = await searchParams;
   const { supabase, profile } = await requireProfile(["admin", "supervisor"]);
 
-  const { data: guardian, error } = await supabase
-    .from("guardians")
-    .select(
-      "id,full_name,email,mobile,whatsapp_number,occupation,address,city,country,nationality,preferred_language,preferred_contact_method,status,employer,job_title,work_email,work_phone",
-    )
-    .eq("school_id", profile.school_id)
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data: guardian, error }, { data: links }] = await Promise.all([
+    supabase
+      .from("guardians")
+      .select(
+        "id,full_name,email,mobile,whatsapp_number,occupation,address,city,country,nationality,preferred_language,preferred_contact_method,status,employer,job_title,work_email,work_phone",
+      )
+      .eq("school_id", profile.school_id)
+      .eq("id", id)
+      .maybeSingle(),
+    supabase
+      .from("student_guardian_role_directory")
+      .select("student_id,relation,is_primary_contact")
+      .eq("school_id", profile.school_id)
+      .eq("guardian_id", id),
+  ]);
 
   if (error || !guardian) notFound();
-
-  const { data: links } = await supabase
-    .from("student_guardian_role_directory")
-    .select("student_id,relation,is_primary_contact")
-    .eq("school_id", profile.school_id)
-    .eq("guardian_id", id);
 
   const studentIds = Array.from(new Set((links || []).map((link: any) => link.student_id)));
   const { data: students } = studentIds.length
