@@ -105,6 +105,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["clerk"],
   },
   {
+    href: "/communications",
+    label: "Communications",
+    short: "CM",
+    roles: ["admin", "supervisor", "accountant", "clerk"],
+  },
+  {
     href: "/payroll/attendance",
     label: "Device Attendance",
     short: "SA",
