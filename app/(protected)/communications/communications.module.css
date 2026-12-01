@@ -1,0 +1,397 @@
+.page {
+  display: grid;
+  gap: 22px;
+}
+
+.sectionHeader,
+.historyHeading,
+.historyTop,
+.recipientToolbar,
+.sendFooter,
+.historyMeta,
+.historyActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.sectionHeader {
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.sectionHeader h2,
+.historyHeading h2 {
+  margin: 0 0 6px;
+  font-size: 21px;
+  color: #123322;
+}
+
+.sectionHeader p,
+.historyHeading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.senderBox {
+  min-width: 170px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--green-50);
+  display: grid;
+  gap: 4px;
+}
+
+.senderBox span,
+.senderBox small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.senderBox strong {
+  color: var(--green-900);
+  font-size: 16px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+}
+
+.tab,
+.activeTab {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 9px 15px;
+  background: #fff;
+  color: var(--muted);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.activeTab {
+  border-color: var(--green-800);
+  background: var(--green-100);
+  color: var(--green-900);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) minmax(210px, 1.2fr);
+  gap: 14px;
+  align-items: end;
+  margin-bottom: 18px;
+}
+
+.filterNote {
+  min-height: 62px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #f7faf8;
+  border: 1px solid var(--line);
+}
+
+.filterNote strong {
+  color: var(--green-900);
+  font-size: 13px;
+}
+
+.filterNote span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.preview {
+  border: 1px solid #dce9e0;
+  border-radius: 13px;
+  padding: 14px 16px;
+  margin: 16px 0;
+  background: #f7fbf8;
+}
+
+.preview > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.preview strong {
+  color: var(--green-900);
+  font-size: 13px;
+}
+
+.preview small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.preview p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 9px 0 0;
+  line-height: 1.55;
+  font-size: 14px;
+}
+
+.recipientToolbar {
+  margin: 18px 0 10px;
+}
+
+.recipientToolbar > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recipientToolbar strong {
+  color: var(--green-900);
+  font-size: 14px;
+}
+
+.recipientToolbar span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tableWrap {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fff;
+}
+
+.recipientTable {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+}
+
+.recipientTable th {
+  padding: 11px 12px;
+  text-align: left;
+  color: #526158;
+  background: #f8faf9;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.recipientTable td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #edf1ee;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.recipientTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.recipientTable input,
+.acknowledgement input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green-800);
+}
+
+.emptyCell {
+  text-align: center;
+  padding: 24px !important;
+  color: var(--muted);
+}
+
+.sendFooter {
+  align-items: flex-end;
+  margin-top: 18px;
+}
+
+.acknowledgement {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  max-width: 620px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.acknowledgement input {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.historySection {
+  display: grid;
+  gap: 14px;
+}
+
+.historyHeading {
+  align-items: flex-end;
+}
+
+.historyList {
+  display: grid;
+  gap: 12px;
+}
+
+.historyItem {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.historyTop {
+  align-items: flex-start;
+}
+
+.historyTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.historyTitle > strong {
+  color: var(--green-900);
+  font-size: 12px;
+}
+
+.feeTag,
+.generalTag,
+.statusTag {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.feeTag {
+  background: #fff5df;
+  color: #825a10;
+}
+
+.generalTag {
+  background: var(--green-100);
+  color: var(--green-800);
+}
+
+.statusTag {
+  background: #eef1ef;
+  color: #4d5b52;
+  text-transform: capitalize;
+}
+
+.historyTop > small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.historyMessage {
+  margin: 12px 0;
+  color: #35463b;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.historyMeta {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.historyMeta span + span::before {
+  content: "·";
+  margin-right: 8px;
+  color: #9ba8a0;
+}
+
+.batchError {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #fff3f1;
+  color: #9f2a20;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.historyActions {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.emptyHistory {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  background: #fff;
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+}
+
+.errorDetail {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  opacity: .8;
+}
+
+@media (max-width: 900px) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filterNote {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .sectionHeader,
+  .historyHeading,
+  .historyTop,
+  .sendFooter {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .senderBox {
+    width: 100%;
+  }
+  .filters {
+    grid-template-columns: 1fr;
+  }
+  .filterNote {
+    grid-column: auto;
+  }
+  .recipientToolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .historyTop > small {
+    align-self: flex-start;
+  }
+  .historyItem {
+    padding: 14px;
+  }
+  .sendFooter .button {
+    width: 100%;
+  }
+}
