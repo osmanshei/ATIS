@@ -35,6 +35,44 @@ export default async function GuardiansPage({
     ? requestedStatus
     : "active";
   const requestedPage = Math.max(1, Number.parseInt(params.page || "1", 10) || 1);
+  const tokens = q.split(" ").filter(Boolean).slice(0, 3);
+
+  let childGuardianIds: string[] = [];
+  let childSearchError: { message: string } | null = null;
+
+  if (tokens.length) {
+    const childFilters = tokens.flatMap((token) => [
+      "first_name.ilike.%" + token + "%",
+      "middle_name.ilike.%" + token + "%",
+      "last_name.ilike.%" + token + "%",
+      "admission_number.ilike.%" + token + "%",
+    ]);
+    const childSearch = await supabase
+      .from("student_role_directory")
+      .select("id")
+      .eq("school_id", profile.school_id)
+      .or(childFilters.join(","))
+      .limit(2000);
+
+    childSearchError = childSearch.error;
+    const matchingStudentIds = (childSearch.data || []).map((student: any) => student.id);
+
+    if (matchingStudentIds.length) {
+      const childLinks = await supabase
+        .from("student_guardian_role_directory")
+        .select("guardian_id")
+        .eq("school_id", profile.school_id)
+        .in("student_id", matchingStudentIds);
+
+      if (childLinks.error) {
+        childSearchError = childLinks.error;
+      } else {
+        childGuardianIds = Array.from(
+          new Set((childLinks.data || []).map((link: any) => link.guardian_id)),
+        );
+      }
+    }
+  }
 
   let countQuery = supabase
     .from("guardian_role_directory")
@@ -51,13 +89,17 @@ export default async function GuardiansPage({
     rowsQuery = rowsQuery.eq("status", status);
   }
 
-  const tokens = q.split(" ").filter(Boolean).slice(0, 3);
-  for (const token of tokens) {
-    const filter =
-      "full_name.ilike.%" + token +
-      "%,mobile.ilike.%" + token +
-      "%,whatsapp_number.ilike.%" + token +
-      "%,email.ilike.%" + token + "%";
+  if (tokens.length) {
+    const guardianFilters = tokens.flatMap((token) => [
+      "full_name.ilike.%" + token + "%",
+      "mobile.ilike.%" + token + "%",
+      "whatsapp_number.ilike.%" + token + "%",
+      "email.ilike.%" + token + "%",
+    ]);
+    if (childGuardianIds.length) {
+      guardianFilters.push("id.in.(" + childGuardianIds.join(",") + ")");
+    }
+    const filter = guardianFilters.join(",");
     countQuery = countQuery.or(filter);
     rowsQuery = rowsQuery.or(filter);
   }
@@ -142,16 +184,17 @@ export default async function GuardiansPage({
       {params.error ? <div className="notice error">{params.error}</div> : null}
       {countError ? <div className="notice error">{countError.message}</div> : null}
       {error ? <div className="notice error">{error.message}</div> : null}
+      {childSearchError ? <div className="notice error">{childSearchError.message}</div> : null}
       {linkError ? <div className="notice error">{linkError.message}</div> : null}
       {studentError ? <div className="notice error">{studentError.message}</div> : null}
 
       <form className="form-card roster-search-card" method="get">
         <div className="field">
-          <label>Parent name, phone or email</label>
+          <label>Parent, student, phone or email</label>
           <input
             name="q"
             defaultValue={q}
-            placeholder="Search by name, mobile, WhatsApp or email"
+            placeholder="Search parent name, student name, admission no. or phone"
           />
         </div>
         <div className="field">
@@ -192,9 +235,7 @@ export default async function GuardiansPage({
               const children = childrenByGuardian.get(guardian.id) || [];
               return (
                 <tr key={guardian.id}>
-                  <td>
-                    <strong>{guardian.full_name}</strong>
-                  </td>
+                  <td><strong>{guardian.full_name}</strong></td>
                   <td>{guardian.mobile || "—"}</td>
                   <td>{guardian.whatsapp_number || "—"}</td>
                   <td>{guardian.email || "—"}</td>
@@ -203,9 +244,7 @@ export default async function GuardiansPage({
                       <div>
                         {children.slice(0, 3).map((child) => (
                           <div key={child.id}>
-                            <Link href={"/students/" + child.id + "/edit"}>
-                              {child.fullName}
-                            </Link>
+                            <Link href={"/students/" + child.id + "/edit"}>{child.fullName}</Link>
                             <div className="muted">
                               {[child.admission_number, child.className, child.relation]
                                 .filter(Boolean)
