@@ -3,7 +3,7 @@ import { requireProfile } from "@/lib/auth";
 import { prepareGuardianMergeSelectionAction } from "./actions";
 
 function cleanSearch(value: string) {
-  return value.replace(/[,%_()'"\\\\]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 100);
+  return value.replace(/[,%_()'"\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
 }
 
 export default async function GuardianMergePage({
@@ -42,7 +42,7 @@ export default async function GuardianMergePage({
       (guardianSearch.data || []).map((guardian: any) => guardian.id),
     );
 
-    const digits = q.replace(/\\D/g, "");
+    const digits = q.replace(/\D/g, "");
     if (digits.length >= 4) {
       const phoneSearch = await supabase
         .from("guardian_phone_numbers")
