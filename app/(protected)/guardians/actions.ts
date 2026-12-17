@@ -150,7 +150,7 @@ export async function updateGuardianAction(formData: FormData) {
   }
 
   if (phoneInputError) {
-    if (rawMobileInput === current.mobile && !additionalPhoneText) {
+    if (rawMobileInput === String(current.mobile || "").trim() && !additionalPhoneText) {
       normalizedPhones = (currentPhoneRows || []).map((row: any) => row.phone_number);
       primaryMobile = current.mobile;
       phoneNumberPayload = [];
