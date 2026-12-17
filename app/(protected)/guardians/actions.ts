@@ -130,7 +130,13 @@ export async function updateGuardianAction(formData: FormData) {
 
   const currentMobileDigits = String(current.mobile || "").replace(/\D/g, "");
   const currentWhatsAppDigits = String(current.whatsapp_number || "").replace(/\D/g, "");
-  if (primaryMobile && currentMobileDigits && currentMobileDigits === currentWhatsAppDigits) {
+  const submittedWhatsAppDigits = String(payload.whatsapp_number || "").replace(/\D/g, "");
+  if (
+    primaryMobile &&
+    currentMobileDigits &&
+    currentMobileDigits === currentWhatsAppDigits &&
+    submittedWhatsAppDigits === currentWhatsAppDigits
+  ) {
     payload.whatsapp_number = primaryMobile;
   }
 
