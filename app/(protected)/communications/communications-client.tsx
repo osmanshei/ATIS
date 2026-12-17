@@ -279,7 +279,7 @@ export function CommunicationsClient(props: {
 
       {!props.databaseReady ? (
         <div className="notice error">
-          The Communications database migration has not been applied or the SMS history tables are unavailable.
+          The SMS history or guardian phone-number setup is unavailable.
           Sending is disabled until the database setup is complete.
           {props.databaseError ? <small className={styles.errorDetail}>{props.databaseError}</small> : null}
         </div>
@@ -433,7 +433,7 @@ export function CommunicationsClient(props: {
                     <td>
                       <input
                         type="checkbox"
-                        aria-label={"Select " + recipient.guardianName}
+                        aria-label={"Select " + recipient.guardianName + " " + recipient.phoneLabel + " " + recipient.phoneMasked}
                         checked={selectedKeys.has(recipient.key)}
                         onChange={() => toggleRecipient(recipient.key)}
                       />
