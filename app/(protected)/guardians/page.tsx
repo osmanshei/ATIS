@@ -197,6 +197,11 @@ export default async function GuardiansPage({
         </div>
         <div className="action-row">
           <span className="tag">{total} records</span>
+          {profile.role === "admin" ? (
+            <Link className="button secondary" href="/guardians/merge">
+              Merge duplicate records
+            </Link>
+          ) : null}
         </div>
       </div>
 

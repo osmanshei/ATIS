@@ -16,7 +16,7 @@ export default async function StudentFinancePage({
 }) {
   const { studentId } = await params;
   const query = await searchParams;
-  const { supabase } = await requireProfile(["admin", "supervisor", "accountant"]);
+  const { supabase, profile } = await requireProfile(["admin", "supervisor", "accountant"]);
 
   const [{ data: student }, { data: terms }] = await Promise.all([
     supabase
@@ -28,6 +28,61 @@ export default async function StudentFinancePage({
   ]);
 
   if (!student) notFound();
+
+  let siblingStudents: any[] = [];
+  let siblingLookupError: string | null = null;
+
+  if (profile.role === "admin" || profile.role === "supervisor") {
+    const { data: ownGuardianLinks, error: ownGuardianLinksError } = await supabase
+      .from("student_guardian_role_directory")
+      .select("guardian_id")
+      .eq("school_id", profile.school_id)
+      .eq("student_id", studentId);
+
+    if (ownGuardianLinksError) {
+      siblingLookupError = ownGuardianLinksError.message;
+    } else {
+      const guardianIds = Array.from(
+        new Set((ownGuardianLinks || []).map((link: any) => link.guardian_id)),
+      );
+
+      if (guardianIds.length) {
+        const { data: groupLinks, error: groupLinksError } = await supabase
+          .from("student_guardian_role_directory")
+          .select("student_id")
+          .eq("school_id", profile.school_id)
+          .in("guardian_id", guardianIds);
+
+        if (groupLinksError) {
+          siblingLookupError = groupLinksError.message;
+        } else {
+          const siblingIds = Array.from(
+            new Set((groupLinks || []).map((link: any) => link.student_id)),
+          ).filter((id) => id !== studentId);
+
+          if (siblingIds.length) {
+            const { data: siblingRows, error: siblingRowsError } = await supabase
+              .from("student_role_directory")
+              .select("id,admission_number,first_name,middle_name,last_name,class_name,section")
+              .eq("school_id", profile.school_id)
+              .eq("status", "active")
+              .in("id", siblingIds)
+              .order("first_name");
+
+            if (siblingRowsError) {
+              siblingLookupError = siblingRowsError.message;
+            } else {
+              siblingStudents = (siblingRows || []).map((row: any) => ({
+                ...row,
+                fullName: [row.first_name, row.middle_name, row.last_name].filter(Boolean).join(" "),
+                classLabel: [row.class_name, row.section].filter(Boolean).join(" / "),
+              }));
+            }
+          }
+        }
+      }
+    }
+  }
 
   const termId =
     query.term ||
@@ -162,6 +217,35 @@ export default async function StudentFinancePage({
           <h2 className="section-title">Add discount / exemption</h2>
           <input type="hidden" name="student_id" value={studentId} />
           <input type="hidden" name="term_id" value={termId} />
+          {profile.role === "admin" || profile.role === "supervisor" ? (
+            <div className="notice">
+              <strong>Sibling group</strong>
+              {siblingLookupError ? (
+                <div className="muted">The linked sibling list could not be loaded: {siblingLookupError}</div>
+              ) : siblingStudents.length ? (
+                <div>
+                  <p className="muted">Active students linked through the same parent or guardian record:</p>
+                  {siblingStudents.map((sibling: any) => (
+                    <div key={sibling.id}>
+                      <Link
+                        href={"/finance/student/" + sibling.id + "?term=" + termId}
+                        className="text-link"
+                      >
+                        {sibling.fullName}
+                      </Link>
+                      <span className="muted">
+                        {" · " + (sibling.admission_number || "No admission number") + " · " + (sibling.classLabel || "Unassigned")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">
+                  No other active students are linked to this parent or guardian record. If siblings have separate parent records, merge those records from Parents &amp; Guardians first.
+                </p>
+              )}
+            </div>
+          ) : null}
           <div className="field">
             <label>Adjustment type</label>
             <select name="adjustment_type" defaultValue="discount">
