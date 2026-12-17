@@ -35,6 +35,8 @@ WITH CHECK (
   school_id = (SELECT public.current_school_id())
   AND (SELECT public.current_app_role()) = 'admin'
   AND actor_user_id = auth.uid()
+  AND action = 'Guardian Records Merged'
+  AND entity_type = 'guardian'
 );
 
 CREATE OR REPLACE FUNCTION public.merge_guardian_records(
