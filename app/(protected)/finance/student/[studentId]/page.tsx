@@ -219,12 +219,12 @@ export default async function StudentFinancePage({
           <input type="hidden" name="term_id" value={termId} />
           {profile.role === "admin" || profile.role === "supervisor" ? (
             <div className="notice">
-              <strong>Sibling group</strong>
+              <strong>Students sharing this parent / guardian</strong>
               {siblingLookupError ? (
                 <div className="muted">The linked sibling list could not be loaded: {siblingLookupError}</div>
               ) : siblingStudents.length ? (
                 <div>
-                  <p className="muted">Active students linked through the same parent or guardian record:</p>
+                  <p className="muted">Possible siblings linked through the same parent or guardian record. Verify the relationship before applying a sibling discount:</p>
                   {siblingStudents.map((sibling: any) => (
                     <div key={sibling.id}>
                       <Link
