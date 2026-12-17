@@ -61,6 +61,7 @@ DECLARE
   v_source_snapshot jsonb;
   v_target_snapshot jsonb;
   v_source_phone_snapshot jsonb;
+  v_source_link_snapshot jsonb;
   v_keep_has_primary boolean;
   v_make_primary boolean;
   v_phone_number text;
@@ -159,6 +160,12 @@ BEGIN
     WHERE p.school_id = v_school_id
       AND p.guardian_id = v_source.id;
 
+    SELECT COALESCE(jsonb_agg(to_jsonb(sg) ORDER BY sg.student_id), '[]'::jsonb)
+    INTO v_source_link_snapshot
+    FROM public.student_guardians sg
+    WHERE sg.school_id = v_school_id
+      AND sg.guardian_id = v_source.id;
+
     v_source_link_count := 0;
 
     -- Repoint each linked student. If the retained guardian is already linked
@@ -202,7 +209,8 @@ BEGIN
               END
             ),
             ''
-          )
+          ),
+          updated_at = now()
         WHERE sg.id = v_existing_link.id
           AND sg.school_id = v_school_id;
 
@@ -211,7 +219,8 @@ BEGIN
           AND sg.school_id = v_school_id;
       ELSE
         UPDATE public.student_guardians sg
-        SET guardian_id = p_keep_guardian_id
+        SET guardian_id = p_keep_guardian_id,
+            updated_at = now()
         WHERE sg.id = v_link.id
           AND sg.school_id = v_school_id;
       END IF;
@@ -434,6 +443,7 @@ BEGIN
         'source_guardian_snapshot', v_source_snapshot,
         'retained_guardian_before', v_target_snapshot,
         'source_phone_numbers', v_source_phone_snapshot,
+        'source_student_guardian_links', v_source_link_snapshot,
         'student_links_processed', v_source_link_count
       )
     );
