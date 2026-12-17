@@ -48,7 +48,7 @@ export default async function GuardianMergePage({
         .from("guardian_phone_numbers")
         .select("guardian_id")
         .eq("school_id", profile.school_id)
-        .ilike("phone_number", "%" + digits + "%")
+        .ilike("phone_number", "%" + (digits.length === 10 && digits.startsWith("0") ? "233" + digits.slice(1) : digits) + "%")
         .limit(100);
 
       if (phoneSearch.error) searchError = searchError || phoneSearch.error.message;
