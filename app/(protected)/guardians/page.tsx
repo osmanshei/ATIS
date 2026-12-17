@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireProfile } from "@/lib/auth";
+import { normalizeGhanaPhone } from "@/lib/sms/recipients";
 
 const PAGE_SIZE = 50;
 
@@ -114,6 +115,21 @@ export default async function GuardiansPage({
   const rows = (data || []) as any[];
 
   const guardianIds = rows.map((row) => row.id);
+  let phoneRows: any[] = [];
+  let phoneRowsError: { message: string } | null = null;
+
+  if (guardianIds.length) {
+    const result = await supabase
+      .from("guardian_phone_numbers")
+      .select("guardian_id,phone_number,label,is_primary")
+      .eq("school_id", profile.school_id)
+      .in("guardian_id", guardianIds)
+      .order("is_primary", { ascending: false })
+      .order("created_at", { ascending: true });
+    phoneRows = result.data || [];
+    phoneRowsError = result.error;
+  }
+
   let links: any[] = [];
   let linkError: { message: string } | null = null;
 
@@ -152,6 +168,13 @@ export default async function GuardiansPage({
     ]),
   );
 
+  const phoneNumbersByGuardian = new Map<string, any[]>();
+  for (const phone of phoneRows) {
+    const numbers = phoneNumbersByGuardian.get(phone.guardian_id) || [];
+    numbers.push(phone);
+    phoneNumbersByGuardian.set(phone.guardian_id, numbers);
+  }
+
   const childrenByGuardian = new Map<string, any[]>();
   for (const link of links) {
     const student = studentMap.get(link.student_id);
@@ -184,6 +207,7 @@ export default async function GuardiansPage({
       {childSearchError ? <div className="notice error">{childSearchError.message}</div> : null}
       {linkError ? <div className="notice error">{linkError.message}</div> : null}
       {studentError ? <div className="notice error">{studentError.message}</div> : null}
+      {phoneRowsError ? <div className="notice error">The separate mobile-number list could not be loaded.</div> : null}
 
       <form className="form-card roster-search-card" method="get">
         <div className="field">
@@ -219,7 +243,7 @@ export default async function GuardiansPage({
           <thead>
             <tr>
               <th>Parent / Guardian</th>
-              <th>Phone</th>
+              <th>Mobile number(s)</th>
               <th>WhatsApp</th>
               <th>Email</th>
               <th>Linked students</th>
@@ -233,7 +257,26 @@ export default async function GuardiansPage({
               return (
                 <tr key={guardian.id}>
                   <td><strong>{guardian.full_name}</strong></td>
-                  <td>{guardian.mobile || "—"}</td>
+                  <td>
+                    {(() => {
+                      const numbers = phoneNumbersByGuardian.get(guardian.id) || [];
+                      return numbers.length ? (
+                        numbers.map((phone: any) => (
+                          <div key={phone.phone_number}>
+                            {phone.phone_number.startsWith("233") && phone.phone_number.length === 12
+                              ? "0" + phone.phone_number.slice(3)
+                              : phone.phone_number}
+                            <span className="muted"> · {phone.is_primary ? "Primary" : phone.label || "Alternative"}</span>
+                          </div>
+                        ))
+                      ) : (
+                        <div>{guardian.mobile || "—"}</div>
+                      );
+                    })()}
+                    {guardian.mobile && !normalizeGhanaPhone(guardian.mobile) ? (
+                      <div><span className="tag gray">Review phone number</span></div>
+                    ) : null}
+                  </td>
                   <td>{guardian.whatsapp_number || "—"}</td>
                   <td>{guardian.email || "—"}</td>
                   <td>
