@@ -241,7 +241,13 @@ export default async function StudentFinancePage({
                 </div>
               ) : (
                 <p className="muted">
-                  No other active students are linked to this parent or guardian record. If siblings have separate parent records, merge those records from Parents &amp; Guardians first.
+                  No other active students are linked to this parent or guardian record. If these students share a parent but are under separate records,{" "}
+                  {profile.role === "admin" ? (
+                    <Link href="/guardians/merge">merge the duplicate parent records first</Link>
+                  ) : (
+                    "ask an administrator to merge the duplicate parent records first"
+                  )}
+                  .
                 </p>
               )}
             </div>
