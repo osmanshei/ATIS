@@ -259,7 +259,7 @@ export async function loadSmsRecipients(
         .eq("school_id", args.schoolId)
         .in("guardian_id", chunk)
         .order("is_primary", { ascending: false })
-        .order("created_at", { ascending: true })
+        .order("label", { ascending: true })
         .range(from, to),
     );
     storedPhoneRows.push(...page);
