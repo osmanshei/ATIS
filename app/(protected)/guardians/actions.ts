@@ -33,7 +33,7 @@ export async function updateGuardianAction(formData: FormData) {
 
   const phoneInputs = [
     optionalValue(formData, "mobile"),
-    ...additionalPhoneText.split(/[\\n,;]+/).map((phone) => phone.trim()).filter(Boolean),
+    ...additionalPhoneText.split(/[\r\n,;]+/).map((phone) => phone.trim()).filter(Boolean),
   ].filter((phone): phone is string => Boolean(phone));
 
   const normalizedPhones: string[] = [];
