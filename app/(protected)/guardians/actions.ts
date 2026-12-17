@@ -31,31 +31,31 @@ export async function updateGuardianAction(formData: FormData) {
     redirect("/guardians/" + guardianId + "/edit?error=" + encodeURIComponent("The additional phone-number list is too long."));
   }
 
+  const rawMobileInput = optionalValue(formData, "mobile");
   const phoneInputs = [
-    optionalValue(formData, "mobile"),
+    rawMobileInput,
     ...additionalPhoneText.split(/[\r\n,;]+/).map((phone) => phone.trim()).filter(Boolean),
   ].filter((phone): phone is string => Boolean(phone));
 
-  const normalizedPhones: string[] = [];
+  let normalizedPhones: string[] = [];
+  let phoneInputError = false;
   for (const phoneInput of phoneInputs) {
     const normalized = normalizeGhanaPhone(phoneInput);
     if (!normalized) {
-      redirect(
-        "/guardians/" + guardianId + "/edit?error=" +
-          encodeURIComponent("Enter one valid Ghana mobile number in each phone field. Use 0241234567 or +233241234567."),
-      );
+      phoneInputError = true;
+      break;
     }
     if (!normalizedPhones.includes(normalized)) normalizedPhones.push(normalized);
   }
 
-  if (normalizedPhones.length > 10) {
+  if (!phoneInputError && normalizedPhones.length > 10) {
     redirect("/guardians/" + guardianId + "/edit?error=" + encodeURIComponent("A guardian can have up to 10 mobile numbers in this form."));
   }
 
-  const primaryMobile = normalizedPhones.length
+  let primaryMobile = normalizedPhones.length
     ? "0" + normalizedPhones[0].slice(3)
     : null;
-  const phoneNumberPayload = normalizedPhones.map((phone, index) => ({
+  let phoneNumberPayload = normalizedPhones.map((phone, index) => ({
     phone_number: phone,
     label: index === 0 ? "Primary" : "Alternative " + index,
     is_primary: index === 0,
@@ -147,6 +147,20 @@ export async function updateGuardianAction(formData: FormData) {
       "/guardians/" + guardianId + "/edit?error=" +
         encodeURIComponent("The separate phone-number list could not be loaded. Please refresh and try again."),
     );
+  }
+
+  if (phoneInputError) {
+    if (rawMobileInput === current.mobile && !additionalPhoneText) {
+      normalizedPhones = (currentPhoneRows || []).map((row: any) => row.phone_number);
+      primaryMobile = current.mobile;
+      phoneNumberPayload = [];
+      payload.mobile = current.mobile;
+    } else {
+      redirect(
+        "/guardians/" + guardianId + "/edit?error=" +
+          encodeURIComponent("Enter one valid Ghana mobile number in each phone field. If this imported number is unchanged, you can leave it as-is while updating other contact details."),
+      );
+    }
   }
 
   const currentPhoneValues = (currentPhoneRows || []).map((row: any) => row.phone_number);
