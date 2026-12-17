@@ -185,6 +185,21 @@ export async function updateGuardianAction(formData: FormData) {
     ...invalidPhoneInputs,
     ...invalidWhatsAppInputs.map((phone) => "WhatsApp: " + phone),
   ];
+  const phoneReviewConfirmed = value(formData, "confirm_phone_review") === "yes";
+
+  if (phoneReviewConfirmed && invalidReviewValues.length) {
+    redirect(
+      "/guardians/" + guardianId + "/edit?error=" +
+        encodeURIComponent("Correct or remove invalid phone entries before marking this contact as verified."),
+    );
+  }
+  if (phoneReviewConfirmed && normalizedPhones.length === 0) {
+    redirect(
+      "/guardians/" + guardianId + "/edit?error=" +
+        encodeURIComponent("Save at least one valid Ghana mobile number before marking this contact as verified."),
+    );
+  }
+
   const nextPhoneValues = [...normalizedPhones];
   const phoneNumbersChanged = JSON.stringify(currentPhoneValues) !== JSON.stringify(nextPhoneValues);
 
@@ -194,7 +209,7 @@ export async function updateGuardianAction(formData: FormData) {
     return before !== after;
   });
   if (phoneNumbersChanged) changedFields.push("phone_numbers");
-  if (invalidReviewValues.length) changedFields.push("phone_review");
+  if (invalidReviewValues.length || phoneReviewConfirmed) changedFields.push("phone_review");
 
   const { data: updated, error: updateError } = await supabase
     .from("guardians")
@@ -217,7 +232,7 @@ export async function updateGuardianAction(formData: FormData) {
     try {
       const admin = createAdminClient();
 
-      if (invalidReviewValues.length) {
+      if (invalidReviewValues.length || phoneReviewConfirmed) {
         const existingLegacyPayload =
           current.legacy_payload && typeof current.legacy_payload === "object" && !Array.isArray(current.legacy_payload)
             ? { ...(current.legacy_payload as Record<string, unknown>) }
@@ -232,6 +247,7 @@ export async function updateGuardianAction(formData: FormData) {
           ? existingPhoneHistory.manual_review_values.filter((item): item is string => typeof item === "string")
           : [];
         const nextReviewValues = Array.from(new Set([...previousReviewValues, ...invalidReviewValues]));
+        const reviewedAt = new Date().toISOString();
         const { error: historyError } = await admin
           .from("guardians")
           .update({
@@ -239,11 +255,14 @@ export async function updateGuardianAction(formData: FormData) {
               ...existingLegacyPayload,
               contact_phone_migration: {
                 ...existingPhoneHistory,
-                review_required: true,
-                review_reason: existingPhoneHistory.review_reason || "manual_phone_value_requires_review",
+                review_required: !phoneReviewConfirmed,
+                review_reason: phoneReviewConfirmed
+                  ? null
+                  : existingPhoneHistory.review_reason || "manual_phone_value_requires_review",
                 manual_review_values: nextReviewValues,
-                last_manual_review_at: new Date().toISOString(),
-                last_manual_review_by: user.id,
+                ...(phoneReviewConfirmed
+                  ? { reviewed_at: reviewedAt, reviewed_by: user.id }
+                  : { last_manual_review_at: reviewedAt, last_manual_review_by: user.id }),
               },
             },
           })
