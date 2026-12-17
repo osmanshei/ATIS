@@ -98,6 +98,7 @@ export async function loadSmsRecipientsAction(input: {
         key: recipient.key,
         guardianName: recipient.guardianName,
         phoneMasked: recipient.phoneMasked,
+        phoneLabel: recipient.phoneLabel,
         studentNames: recipient.studentNames,
         classNames: recipient.classNames,
         balance: recipient.balance,
