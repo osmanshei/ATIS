@@ -2,6 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
 import { updateGuardianAction } from "../../actions";
+import { normalizeGhanaPhone } from "@/lib/sms/recipients";
+
+function localPhone(value: string) {
+  return value.startsWith("233") && value.length === 12 ? "0" + value.slice(3) : value;
+}
 
 export default async function EditGuardianPage({
   params,
@@ -14,7 +19,11 @@ export default async function EditGuardianPage({
   const query = await searchParams;
   const { supabase, profile } = await requireProfile(["admin", "supervisor"]);
 
-  const [{ data: guardian, error }, { data: links }] = await Promise.all([
+  const [
+    { data: guardian, error },
+    { data: links },
+    { data: phoneRows, error: phoneRowsError },
+  ] = await Promise.all([
     supabase
       .from("guardians")
       .select(
@@ -28,9 +37,24 @@ export default async function EditGuardianPage({
       .select("student_id,relation,is_primary_contact")
       .eq("school_id", profile.school_id)
       .eq("guardian_id", id),
+    supabase
+      .from("guardian_phone_numbers")
+      .select("phone_number,label,is_primary")
+      .eq("school_id", profile.school_id)
+      .eq("guardian_id", id)
+      .order("is_primary", { ascending: false })
+      .order("label", { ascending: true }),
   ]);
 
   if (error || !guardian) notFound();
+
+  const savedPhoneRows = phoneRows || [];
+  const primaryPhone = guardian.mobile || localPhone(savedPhoneRows.find((phone: any) => phone.is_primary)?.phone_number || "");
+  const additionalPhoneNumbers = savedPhoneRows
+    .filter((phone: any) => !phone.is_primary)
+    .map((phone: any) => localPhone(phone.phone_number))
+    .join("\n");
+  const phoneReviewRequired = Boolean(guardian.mobile && !normalizeGhanaPhone(guardian.mobile));
 
   const studentIds = Array.from(new Set((links || []).map((link: any) => link.student_id)));
   const { data: students } = studentIds.length
@@ -73,9 +97,17 @@ export default async function EditGuardianPage({
 
       {query.error ? <div className="notice error">{query.error}</div> : null}
       {query.warning ? <div className="notice error">{query.warning}</div> : null}
+      {phoneRowsError ? (
+        <div className="notice error">The separate phone-number list is unavailable. The database migration must be applied before phone details can be edited.</div>
+      ) : null}
+      {phoneReviewRequired ? (
+        <div className="notice error">
+          This imported mobile value could not be split safely. Please verify it, enter one valid number in Mobile phone and any other numbers under Additional mobile numbers. The original imported value has been preserved for reference.
+        </div>
+      ) : null}
 
       <div className="notice">
-        This is one shared guardian record. Updating a phone number or email here updates the contact used for every linked student and future SMS reminders. It does not change the parent's ATIS username or password.
+        This is one shared guardian record. Each mobile number is stored separately and appears as its own selectable SMS recipient. Updating these details applies to every linked student and does not change the parent's ATIS username or password.
       </div>
 
       <form className="form-card" action={updateGuardianAction}>
@@ -89,8 +121,19 @@ export default async function EditGuardianPage({
           </div>
           <div className="field">
             <label>Mobile phone</label>
-            <input name="mobile" type="tel" defaultValue={guardian.mobile || ""} maxLength={40} />
-            <small className="muted">Example: 024 123 4567 or +233 24 123 4567.</small>
+            <input name="mobile" type="tel" defaultValue={primaryPhone} maxLength={40} />
+            <small className="muted">Primary number. Example: 024 123 4567 or +233 24 123 4567.</small>
+          </div>
+          <div className="field">
+            <label>Additional mobile numbers</label>
+            <textarea
+              name="additional_mobile_numbers"
+              rows={3}
+              defaultValue={additionalPhoneNumbers}
+              maxLength={1000}
+              placeholder={"024 123 4567\n055 123 4567"}
+            />
+            <small className="muted">Enter one additional Ghana mobile number per line. Each number will be selectable separately when sending SMS.</small>
           </div>
           <div className="field">
             <label>WhatsApp number</label>
@@ -166,7 +209,7 @@ export default async function EditGuardianPage({
         </div>
 
         <div className="action-row">
-          <button className="button" type="submit">Save Contact Changes</button>
+          <button className="button" type="submit" disabled={Boolean(phoneRowsError)}>Save Contact Changes</button>
           <Link className="button secondary" href={"/guardians/" + id}>Cancel</Link>
         </div>
       </form>

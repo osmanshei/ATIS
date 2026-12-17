@@ -8,6 +8,7 @@ export type SmsRecipientPreview = {
   key: string;
   guardianName: string;
   phoneMasked: string;
+  phoneLabel: string;
   studentNames: string;
   classNames: string;
   balance: number;
@@ -54,6 +55,13 @@ type GuardianRow = {
   full_name: string;
   mobile: string | null;
   whatsapp_number: string | null;
+};
+
+type GuardianPhoneRow = {
+  guardian_id: string;
+  phone_number: string;
+  label: string;
+  is_primary: boolean;
 };
 
 type FeeRow = {
@@ -240,23 +248,68 @@ export async function loadSmsRecipients(
   }
 
   const guardianMap = new Map(guardianRows.map((guardian) => [guardian.id, guardian]));
-  const validPhoneByGuardian = new Map<string, string>();
+  const storedPhoneRows: GuardianPhoneRow[] = [];
+
+  for (let index = 0; index < guardianIds.length; index += 150) {
+    const chunk = guardianIds.slice(index, index + 150);
+    const page = await fetchPaged<GuardianPhoneRow>((from, to) =>
+      supabase
+        .from("guardian_phone_numbers")
+        .select("guardian_id,phone_number,label,is_primary")
+        .eq("school_id", args.schoolId)
+        .in("guardian_id", chunk)
+        .order("is_primary", { ascending: false })
+        .order("label", { ascending: true })
+        .range(from, to),
+    );
+    storedPhoneRows.push(...page);
+  }
+
+  const phoneNumbersByGuardian = new Map<
+    string,
+    Array<{ phone: string; label: string }>
+  >();
+
+  for (const row of storedPhoneRows) {
+    const phone = normalizeGhanaPhone(row.phone_number);
+    if (!phone) continue;
+
+    const current = phoneNumbersByGuardian.get(row.guardian_id) || [];
+    if (!current.some((item) => item.phone === phone)) {
+      current.push({
+        phone,
+        label: row.is_primary ? "Primary" : row.label || "Alternative",
+      });
+      phoneNumbersByGuardian.set(row.guardian_id, current);
+    }
+  }
+
+  // Keep older or manually entered guardian records eligible while their
+  // phone-number rows are being completed. WhatsApp remains a fallback only.
   for (const guardian of guardianRows) {
-    const phone =
-      normalizeGhanaPhone(guardian.mobile) ||
-      normalizeGhanaPhone(guardian.whatsapp_number);
-    if (phone) validPhoneByGuardian.set(guardian.id, phone);
+    if (phoneNumbersByGuardian.has(guardian.id)) continue;
+
+    const mobile = normalizeGhanaPhone(guardian.mobile);
+    const whatsapp = normalizeGhanaPhone(guardian.whatsapp_number);
+    const fallback = mobile
+      ? { phone: mobile, label: "Mobile" }
+      : whatsapp
+        ? { phone: whatsapp, label: "WhatsApp" }
+        : null;
+
+    if (fallback) phoneNumbersByGuardian.set(guardian.id, [fallback]);
   }
 
   const relevantGuardianIds = new Set(relevantLinks.map((link) => link.guardian_id));
   const skippedNoPhone = Array.from(relevantGuardianIds).filter(
-    (id) => guardianMap.has(id) && !validPhoneByGuardian.has(id),
+    (id) => guardianMap.has(id) && !phoneNumbersByGuardian.has(id),
   ).length;
 
   const grouped = new Map<
     string,
     {
       phone: string;
+      phoneLabels: Set<string>;
       guardianIds: Set<string>;
       guardianNames: Set<string>;
       students: Map<string, { name: string; className: string; balance: number }>;
@@ -266,30 +319,34 @@ export async function loadSmsRecipients(
   for (const link of relevantLinks) {
     const guardian = guardianMap.get(link.guardian_id);
     const student = studentMap.get(link.student_id);
-    const phone = validPhoneByGuardian.get(link.guardian_id);
-    if (!guardian || !student || !phone) continue;
+    const phoneNumbers = phoneNumbersByGuardian.get(link.guardian_id) || [];
+    if (!guardian || !student || !phoneNumbers.length) continue;
 
     const balance = args.category === "fee" ? dueByStudent.get(student.id) || 0 : 0;
     if (args.category === "fee" && balance <= 0) continue;
 
-    let recipient = grouped.get(phone);
-    if (!recipient) {
-      recipient = {
-        phone,
-        guardianIds: new Set<string>(),
-        guardianNames: new Set<string>(),
-        students: new Map(),
-      };
-      grouped.set(phone, recipient);
-    }
+    for (const contact of phoneNumbers) {
+      let recipient = grouped.get(contact.phone);
+      if (!recipient) {
+        recipient = {
+          phone: contact.phone,
+          phoneLabels: new Set<string>(),
+          guardianIds: new Set<string>(),
+          guardianNames: new Set<string>(),
+          students: new Map(),
+        };
+        grouped.set(contact.phone, recipient);
+      }
 
-    recipient.guardianIds.add(guardian.id);
-    if (guardian.full_name.trim()) recipient.guardianNames.add(guardian.full_name.trim());
-    recipient.students.set(student.id, {
-      name: studentName(student),
-      className: [student.class_name, student.section].filter(Boolean).join(" / "),
-      balance,
-    });
+      recipient.phoneLabels.add(contact.label);
+      recipient.guardianIds.add(guardian.id);
+      if (guardian.full_name.trim()) recipient.guardianNames.add(guardian.full_name.trim());
+      recipient.students.set(student.id, {
+        name: studentName(student),
+        className: [student.class_name, student.section].filter(Boolean).join(" / "),
+        balance,
+      });
+    }
   }
 
   const recipients: SmsRecipientRecord[] = Array.from(grouped.values()).map((group) => {
@@ -301,11 +358,13 @@ export async function loadSmsRecipients(
     const guardianName = formatStudentNames(Array.from(group.guardianNames));
     const balance = students.reduce((sum, [, student]) => sum + student.balance, 0);
     const formattedBalance = balance.toFixed(2);
+    const phoneLabels = Array.from(group.phoneLabels);
 
     return {
       key: smsRecipientKey(group.phone),
       guardianName,
       phoneMasked: maskGhanaPhone(group.phone),
+      phoneLabel: phoneLabels.length === 1 ? phoneLabels[0] : "Shared number",
       studentNames,
       classNames,
       balance,
