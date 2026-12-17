@@ -27,17 +27,26 @@ export type CurrentProfile = {
 
 export async function requireProfile(allowedRoles?: AppRole[]) {
   const cookieStore = await cookies();
-  const sessionStartedAt = cookieStore.get(APP_SESSION_COOKIE)?.value;
+  const sessionToken = cookieStore.get(APP_SESSION_COOKIE)?.value;
   const supabase = await createClient();
 
-  if (!isAppSessionValid(sessionStartedAt)) {
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+  const sessionId =
+    typeof claimsData?.claims?.session_id === "string"
+      ? claimsData.claims.session_id
+      : null;
+
+  if (claimsError || !isAppSessionValid(sessionToken, sessionId)) {
     await supabase.auth.signOut();
+    cookieStore.delete(APP_SESSION_COOKIE);
     redirect("/login?message=Your+session+has+expired.+Please+sign+in+again.");
   }
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
 
   if (userError || !userData.user) {
+    cookieStore.delete(APP_SESSION_COOKIE);
     redirect("/login");
   }
 
@@ -51,6 +60,7 @@ export async function requireProfile(allowedRoles?: AppRole[]) {
 
   if (error || !profile || profile.status !== "active") {
     await supabase.auth.signOut();
+    cookieStore.delete(APP_SESSION_COOKIE);
     redirect("/login?error=Your+ATIS+account+is+not+active.");
   }
 

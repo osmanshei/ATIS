@@ -29,19 +29,46 @@ export async function updateSession(request: NextRequest) {
   );
 
   const pathname = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some((path) => pathname.startsWith(path));
-  const hasValidAppSession = isAppSessionValid(
-    request.cookies.get(APP_SESSION_COOKIE)?.value,
+  const isPublic = PUBLIC_PATHS.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
 
-  // Supabase refreshes access tokens in the background. The separate
-  // HttpOnly app-session cookie gives ATIS a six-hour absolute session limit.
-  if (!isPublic && pathname !== "/" && !hasValidAppSession) {
+  // getClaims verifies the Supabase JWT. The signed ATIS cookie is bound to
+  // its session_id, so a client cannot forge or reuse a timestamp for another
+  // Supabase session to extend the six-hour absolute limit.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  const userIsAuthenticated = Boolean(claims?.sub);
+  const sessionId =
+    typeof claims?.session_id === "string" ? claims.session_id : null;
+  const hasValidAppSession = isAppSessionValid(
+    request.cookies.get(APP_SESSION_COOKIE)?.value,
+    sessionId,
+  );
+
+  if (userIsAuthenticated && !hasValidAppSession) {
     await supabase.auth.signOut();
+    response.cookies.delete(APP_SESSION_COOKIE);
+  } else if (!userIsAuthenticated) {
+    response.cookies.delete(APP_SESSION_COOKIE);
+  }
+
+  const isProtectedPath = !isPublic && pathname !== "/";
+
+  if (isProtectedPath && (!userIsAuthenticated || !hasValidAppSession)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
-    url.searchParams.set("message", "Your session has expired. Please sign in again.");
+
+    if (userIsAuthenticated) {
+      url.searchParams.set(
+        "message",
+        "Your session has expired. Please sign in again.",
+      );
+    } else {
+      url.searchParams.set("next", pathname);
+    }
+
     const redirectResponse = NextResponse.redirect(url);
     response.cookies.getAll().forEach(({ name, value, ...options }) => {
       redirectResponse.cookies.set(name, value, options);
@@ -50,25 +77,11 @@ export async function updateSession(request: NextRequest) {
     return redirectResponse;
   }
 
-  const { data } = await supabase.auth.getClaims();
-  const userIsAuthenticated = Boolean(data?.claims?.sub);
-
-  if (!userIsAuthenticated && !isPublic && pathname !== "/") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
-  }
-
   if (userIsAuthenticated && pathname === "/login" && hasValidAppSession) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";
     return NextResponse.redirect(url);
-  }
-
-  if (userIsAuthenticated && pathname === "/login" && !hasValidAppSession) {
-    await supabase.auth.signOut();
   }
 
   return response;
