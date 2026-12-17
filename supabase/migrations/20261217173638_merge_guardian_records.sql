@@ -71,7 +71,7 @@ DECLARE
   v_linked_student_count integer := 0;
   v_phone_count integer := 0;
 BEGIN
-  IF auth.uid() IS NULL OR public.current_app_role() <> 'admin' THEN
+  IF auth.uid() IS NULL OR public.current_app_role() IS DISTINCT FROM 'admin' THEN
     RAISE EXCEPTION 'Only an active ATIS administrator can merge parent or guardian records';
   END IF;
 
