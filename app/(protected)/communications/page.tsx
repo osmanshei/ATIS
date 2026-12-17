@@ -35,6 +35,16 @@ export default async function CommunicationsPage() {
     .limit(25);
 
   const historyRows = batches || [];
+  let phoneNumbersError: { message: string } | null = null;
+  if (["admin", "supervisor", "clerk"].includes(profile.role)) {
+    const phoneCheck = await supabase
+      .from("guardian_phone_numbers")
+      .select("id")
+      .eq("school_id", profile.school_id)
+      .limit(1);
+    phoneNumbersError = phoneCheck.error;
+  }
+
   let recipientStatusRows: Array<{ batch_id: string; status: string }> = [];
   let recipientError: { message: string } | null = null;
 
@@ -64,8 +74,8 @@ export default async function CommunicationsPage() {
       (profile.role === "clerk" && batch.created_by === profile.user_id),
   }));
 
-  const databaseReady = !batchError && !recipientError;
-  const databaseError = batchError?.message || recipientError?.message || "";
+  const databaseReady = !batchError && !recipientError && !phoneNumbersError;
+  const databaseError = batchError?.message || recipientError?.message || phoneNumbersError?.message || "";
   const currentTerm =
     (terms || []).find((term: any) => term.is_current) ||
     (terms || [])[0] ||
