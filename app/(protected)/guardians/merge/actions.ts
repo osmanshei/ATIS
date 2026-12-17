@@ -80,7 +80,7 @@ export async function mergeGuardianRecordsAction(formData: FormData) {
         mergedCount +
           " duplicate parent record(s) merged. " +
           studentCount +
-          " active or inactive student record(s) are now linked to the retained parent profile.",
+          " student record(s) are now linked to the retained parent profile.",
       ),
   );
 }
