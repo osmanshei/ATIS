@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { normalizeGhanaPhone } from "@/lib/sms/recipients";
 
 function value(formData: FormData, key: string) {
   return String(formData.get(key) || "").trim();
@@ -25,10 +26,45 @@ export async function updateGuardianAction(formData: FormData) {
     redirect("/guardians?error=" + encodeURIComponent("Choose a parent or guardian record to update."));
   }
 
+  const additionalPhoneText = value(formData, "additional_mobile_numbers");
+  if (additionalPhoneText.length > 1000) {
+    redirect("/guardians/" + guardianId + "/edit?error=" + encodeURIComponent("The additional phone-number list is too long."));
+  }
+
+  const phoneInputs = [
+    optionalValue(formData, "mobile"),
+    ...additionalPhoneText.split(/[\\n,;]+/).map((phone) => phone.trim()).filter(Boolean),
+  ].filter((phone): phone is string => Boolean(phone));
+
+  const normalizedPhones: string[] = [];
+  for (const phoneInput of phoneInputs) {
+    const normalized = normalizeGhanaPhone(phoneInput);
+    if (!normalized) {
+      redirect(
+        "/guardians/" + guardianId + "/edit?error=" +
+          encodeURIComponent("Enter one valid Ghana mobile number in each phone field. Use 0241234567 or +233241234567."),
+      );
+    }
+    if (!normalizedPhones.includes(normalized)) normalizedPhones.push(normalized);
+  }
+
+  if (normalizedPhones.length > 10) {
+    redirect("/guardians/" + guardianId + "/edit?error=" + encodeURIComponent("A guardian can have up to 10 mobile numbers in this form."));
+  }
+
+  const primaryMobile = normalizedPhones.length
+    ? "0" + normalizedPhones[0].slice(3)
+    : null;
+  const phoneNumberPayload = normalizedPhones.map((phone, index) => ({
+    phone_number: phone,
+    label: index === 0 ? "Primary" : "Alternative " + index,
+    is_primary: index === 0,
+  }));
+
   const payload = {
     full_name: value(formData, "full_name"),
     email: optionalValue(formData, "email"),
-    mobile: optionalValue(formData, "mobile"),
+    mobile: primaryMobile,
     whatsapp_number: optionalValue(formData, "whatsapp_number"),
     occupation: optionalValue(formData, "occupation"),
     address: optionalValue(formData, "address"),
@@ -92,11 +128,35 @@ export async function updateGuardianAction(formData: FormData) {
     redirect("/guardians?error=" + encodeURIComponent("The parent or guardian record could not be found."));
   }
 
+  const { data: currentPhoneRows, error: phoneRowsError } = await supabase
+    .from("guardian_phone_numbers")
+    .select("phone_number,is_primary")
+    .eq("school_id", profile.school_id)
+    .eq("guardian_id", guardianId);
+
+  if (phoneRowsError) {
+    redirect(
+      "/guardians/" + guardianId + "/edit?error=" +
+        encodeURIComponent("The separate phone-number list could not be loaded. Please refresh and try again."),
+    );
+  }
+
+  const currentPhoneValues = (currentPhoneRows || [])
+    .map((row: any) => row.phone_number)
+    .sort();
+  const nextPhoneValues = [...normalizedPhones].sort();
+  const currentPrimaryPhone = (currentPhoneRows || []).find((row: any) => row.is_primary)?.phone_number || null;
+  const nextPrimaryPhone = normalizedPhones[0] || null;
+  const phoneNumbersChanged =
+    JSON.stringify(currentPhoneValues) !== JSON.stringify(nextPhoneValues) ||
+    currentPrimaryPhone !== nextPrimaryPhone;
+
   const changedFields = Object.keys(payload).filter((field) => {
     const before = String((current as Record<string, unknown>)[field] ?? "");
     const after = String((payload as Record<string, unknown>)[field] ?? "");
     return before !== after;
   });
+  if (phoneNumbersChanged) changedFields.push("phone_numbers");
 
   const { data: updated, error: updateError } = await supabase
     .from("guardians")
@@ -114,9 +174,20 @@ export async function updateGuardianAction(formData: FormData) {
   }
 
   let auditWarning = false;
+  let phoneNumbersWarning = false;
   if (changedFields.length) {
     try {
       const admin = createAdminClient();
+
+      if (phoneNumbersChanged) {
+        const { error: phoneSyncError } = await admin.rpc("replace_guardian_phone_numbers", {
+          p_school_id: profile.school_id,
+          p_guardian_id: guardianId,
+          p_phone_numbers: phoneNumberPayload,
+        });
+        if (phoneSyncError) phoneNumbersWarning = true;
+      }
+
       if (
         current.user_id &&
         (changedFields.includes("full_name") || changedFields.includes("mobile"))
@@ -141,6 +212,7 @@ export async function updateGuardianAction(formData: FormData) {
       auditWarning = auditWarning || Boolean(auditError);
     } catch {
       auditWarning = true;
+      if (phoneNumbersChanged) phoneNumbersWarning = true;
     }
   }
 
@@ -148,6 +220,13 @@ export async function updateGuardianAction(formData: FormData) {
   revalidatePath("/guardians/" + guardianId);
   revalidatePath("/guardians/" + guardianId + "/edit");
   revalidatePath("/communications");
+
+  if (phoneNumbersWarning) {
+    redirect(
+      "/guardians/" + guardianId + "/edit?warning=" +
+        encodeURIComponent("The main guardian details were saved, but the separate phone-number list could not be updated. Please retry saving the phone numbers before sending SMS."),
+    );
+  }
 
   if (auditWarning) {
     redirect(
