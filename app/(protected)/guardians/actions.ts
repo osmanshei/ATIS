@@ -128,11 +128,19 @@ export async function updateGuardianAction(formData: FormData) {
     redirect("/guardians?error=" + encodeURIComponent("The parent or guardian record could not be found."));
   }
 
+  const currentMobileDigits = String(current.mobile || "").replace(/\D/g, "");
+  const currentWhatsAppDigits = String(current.whatsapp_number || "").replace(/\D/g, "");
+  if (primaryMobile && currentMobileDigits && currentMobileDigits === currentWhatsAppDigits) {
+    payload.whatsapp_number = primaryMobile;
+  }
+
   const { data: currentPhoneRows, error: phoneRowsError } = await supabase
     .from("guardian_phone_numbers")
     .select("phone_number,is_primary")
     .eq("school_id", profile.school_id)
-    .eq("guardian_id", guardianId);
+    .eq("guardian_id", guardianId)
+    .order("is_primary", { ascending: false })
+    .order("created_at", { ascending: true });
 
   if (phoneRowsError) {
     redirect(
@@ -141,15 +149,9 @@ export async function updateGuardianAction(formData: FormData) {
     );
   }
 
-  const currentPhoneValues = (currentPhoneRows || [])
-    .map((row: any) => row.phone_number)
-    .sort();
-  const nextPhoneValues = [...normalizedPhones].sort();
-  const currentPrimaryPhone = (currentPhoneRows || []).find((row: any) => row.is_primary)?.phone_number || null;
-  const nextPrimaryPhone = normalizedPhones[0] || null;
-  const phoneNumbersChanged =
-    JSON.stringify(currentPhoneValues) !== JSON.stringify(nextPhoneValues) ||
-    currentPrimaryPhone !== nextPrimaryPhone;
+  const currentPhoneValues = (currentPhoneRows || []).map((row: any) => row.phone_number);
+  const nextPhoneValues = [...normalizedPhones];
+  const phoneNumbersChanged = JSON.stringify(currentPhoneValues) !== JSON.stringify(nextPhoneValues);
 
   const changedFields = Object.keys(payload).filter((field) => {
     const before = String((current as Record<string, unknown>)[field] ?? "");
