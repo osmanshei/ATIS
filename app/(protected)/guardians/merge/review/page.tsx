@@ -113,7 +113,7 @@ export default async function ReviewGuardianMergePage({
       {studentError ? <div className="notice error">Student details could not be loaded. Refresh and try again before merging.</div> : null}
 
       <div className="notice">
-        The retained record keeps its name and main profile. Student links and distinct mobile numbers from the other records will be transferred. Missing contact details will be filled where possible; conflicting details will be preserved in the retained record's merge history and the audit log.
+        The retained record keeps its name and main profile. Student links and distinct mobile numbers from the other records will be transferred. Missing contact details will be filled where possible; conflicting details will be preserved in the retained record's merge history and the audit log. The duplicate parent profiles will then be removed, with their original profile, phone and student-link details retained in the audit history.
       </div>
 
       {distinctPortalAccounts.size > 1 ? (
