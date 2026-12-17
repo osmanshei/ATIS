@@ -4,7 +4,11 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { APP_SESSION_COOKIE, APP_SESSION_DURATION_SECONDS } from "@/lib/session";
+import {
+  APP_SESSION_COOKIE,
+  APP_SESSION_DURATION_SECONDS,
+  createAppSessionToken,
+} from "@/lib/session";
 
 export async function loginAction(formData: FormData) {
   const identifier = String(formData.get("identifier") || "").trim();
@@ -44,8 +48,28 @@ export async function loginAction(formData: FormData) {
     redirect("/login?error=Invalid+login+details.");
   }
 
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+  const sessionId =
+    typeof claimsData?.claims?.session_id === "string"
+      ? claimsData.claims.session_id
+      : null;
+
+  if (claimsError || !sessionId) {
+    await supabase.auth.signOut();
+    redirect("/login?error=Unable+to+establish+a+secure+session.+Please+try+again.");
+  }
+
+  let sessionToken: string;
+  try {
+    sessionToken = createAppSessionToken(sessionId);
+  } catch {
+    await supabase.auth.signOut();
+    redirect("/login?error=Secure+session+configuration+is+missing.");
+  }
+
   const cookieStore = await cookies();
-  cookieStore.set(APP_SESSION_COOKIE, String(Date.now()), {
+  cookieStore.set(APP_SESSION_COOKIE, sessionToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
