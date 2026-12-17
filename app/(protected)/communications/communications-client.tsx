@@ -16,6 +16,7 @@ type SmsRecipient = {
   key: string;
   guardianName: string;
   phoneMasked: string;
+  phoneLabel: string;
   studentNames: string;
   classNames: string;
   balance: number;
@@ -361,8 +362,9 @@ export function CommunicationsClient(props: {
               </select>
             </div>
             <div className={styles.filterNote}>
-              <strong>{loadingRecipients ? "Loading contacts…" : recipients.length + " eligible contact(s)"}</strong>
+              <strong>{loadingRecipients ? "Loading contacts…" : recipients.length + " eligible phone number(s)"}</strong>
               <span>{skippedNoPhone} linked guardian record(s) without a valid Ghana mobile number</span>
+              <span>Each number is listed separately; duplicate numbers shared across guardians are combined.</span>
             </div>
           </div>
 
@@ -404,7 +406,7 @@ export function CommunicationsClient(props: {
           <div className={styles.recipientToolbar}>
             <div>
               <strong>{selectedCount} selected</strong>
-              <span>of {recipients.length} eligible contacts</span>
+              <span>of {recipients.length} eligible phone numbers</span>
             </div>
             <button type="button" className="button secondary compact" onClick={toggleAll} disabled={!recipients.length || loadingRecipients}>
               {allSelected ? "Clear selection" : "Select all eligible"}
@@ -419,7 +421,7 @@ export function CommunicationsClient(props: {
                 <tr>
                   <th aria-label="Select recipient"></th>
                   <th>Parent / Guardian</th>
-                  <th>Mobile</th>
+                  <th>Phone number</th>
                   <th>Student(s)</th>
                   <th>Class</th>
                   {category === "fee" ? <th>Combined due</th> : null}
@@ -437,7 +439,12 @@ export function CommunicationsClient(props: {
                       />
                     </td>
                     <td><strong>{recipient.guardianName}</strong></td>
-                    <td>{recipient.phoneMasked}</td>
+                    <td>
+                      <div>
+                        <strong>{recipient.phoneMasked}</strong>
+                        <small className="muted">{recipient.phoneLabel}</small>
+                      </div>
+                    </td>
                     <td>{recipient.studentNames}</td>
                     <td>{recipient.classNames || "—"}</td>
                     {category === "fee" ? <td><strong>{money(recipient.balance)}</strong></td> : null}
