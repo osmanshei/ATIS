@@ -154,6 +154,21 @@ BEGIN
       AND g.id = p_keep_guardian_id
     FOR UPDATE;
 
+    -- Lock the duplicate's child links and phone rows before taking snapshots.
+    PERFORM sg.id
+    FROM public.student_guardians sg
+    WHERE sg.school_id = v_school_id
+      AND sg.guardian_id = v_source.id
+    ORDER BY sg.student_id
+    FOR UPDATE;
+
+    PERFORM p.id
+    FROM public.guardian_phone_numbers p
+    WHERE p.school_id = v_school_id
+      AND p.guardian_id = v_source.id
+    ORDER BY p.id
+    FOR UPDATE;
+
     SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.is_primary DESC, p.created_at), '[]'::jsonb)
     INTO v_source_phone_snapshot
     FROM public.guardian_phone_numbers p
