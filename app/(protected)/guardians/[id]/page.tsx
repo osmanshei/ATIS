@@ -51,7 +51,7 @@ export default async function GuardianDetailPage({
       .eq("school_id", profile.school_id)
       .eq("guardian_id", id)
       .order("is_primary", { ascending: false })
-      .order("created_at", { ascending: true }),
+      .order("label", { ascending: true }),
   ]);
 
   if (error || !guardian) notFound();
