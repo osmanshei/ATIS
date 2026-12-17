@@ -209,7 +209,7 @@ export default async function EditGuardianPage({
         </div>
 
         <div className="action-row">
-          <button className="button" type="submit">Save Contact Changes</button>
+          <button className="button" type="submit" disabled={Boolean(phoneRowsError)}>Save Contact Changes</button>
           <Link className="button secondary" href={"/guardians/" + id}>Cancel</Link>
         </div>
       </form>
