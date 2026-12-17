@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
+import { normalizeGhanaPhone } from "@/lib/sms/recipients";
+
+function localPhone(value: string) {
+  return value.startsWith("233") && value.length === 12 ? "0" + value.slice(3) : value;
+}
 
 function DetailField({ label, value }: { label: string; value?: string | null }) {
   return (
@@ -22,7 +27,11 @@ export default async function GuardianDetailPage({
   const query = await searchParams;
   const { supabase, profile } = await requireProfile(["admin", "supervisor", "clerk"]);
 
-  const [{ data: guardian, error }, { data: links, error: linkError }] = await Promise.all([
+  const [
+    { data: guardian, error },
+    { data: links, error: linkError },
+    { data: phoneRows, error: phoneRowsError },
+  ] = await Promise.all([
     supabase
       .from("guardian_role_directory")
       .select(
@@ -36,9 +45,19 @@ export default async function GuardianDetailPage({
       .select("student_id,relation,is_primary_contact,authorized_pickup")
       .eq("school_id", profile.school_id)
       .eq("guardian_id", id),
+    supabase
+      .from("guardian_phone_numbers")
+      .select("phone_number,label,is_primary")
+      .eq("school_id", profile.school_id)
+      .eq("guardian_id", id)
+      .order("is_primary", { ascending: false })
+      .order("created_at", { ascending: true }),
   ]);
 
   if (error || !guardian) notFound();
+
+  const savedPhoneRows = phoneRows || [];
+  const phoneReviewRequired = Boolean(guardian.mobile && !normalizeGhanaPhone(guardian.mobile));
 
   const studentIds = Array.from(new Set((links || []).map((link: any) => link.student_id)));
   const { data: students, error: studentError } = studentIds.length
@@ -87,12 +106,29 @@ export default async function GuardianDetailPage({
       {query.warning ? <div className="notice error">{query.warning}</div> : null}
       {linkError ? <div className="notice error">{linkError.message}</div> : null}
       {studentError ? <div className="notice error">{studentError.message}</div> : null}
+      {phoneRowsError ? <div className="notice error">The separate mobile-number list could not be loaded.</div> : null}
+      {phoneReviewRequired ? (
+        <div className="notice error">The imported mobile value needs manual review before it can be used for SMS.</div>
+      ) : null}
 
       <section className="card">
         <h2 className="section-title">Contact information</h2>
         <div className="form-grid">
           <DetailField label="Full name" value={guardian.full_name} />
-          <DetailField label="Mobile phone" value={guardian.mobile} />
+          <div className="field">
+            <label>Mobile phone numbers</label>
+            <div>
+              {savedPhoneRows.length ? (
+                savedPhoneRows.map((phone: any) => (
+                  <div key={phone.phone_number}>
+                    {localPhone(phone.phone_number)} <span className="muted">· {phone.is_primary ? "Primary" : phone.label || "Alternative"}</span>
+                  </div>
+                ))
+              ) : (
+                <div>{guardian.mobile || "—"}</div>
+              )}
+            </div>
+          </div>
           <DetailField label="WhatsApp number" value={guardian.whatsapp_number} />
           <DetailField label="Email address" value={guardian.email} />
           <DetailField label="Preferred contact method" value={guardian.preferred_contact_method} />
