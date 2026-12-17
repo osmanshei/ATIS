@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
 import { updateGuardianAction } from "../../actions";
-import { normalizeGhanaPhone } from "@/lib/sms/recipients";
+import { normalizeGhanaPhone, splitGhanaPhoneCandidates } from "@/lib/sms/recipients";
 
 function localPhone(value: string) {
   return value.startsWith("233") && value.length === 12 ? "0" + value.slice(3) : value;
@@ -27,7 +27,7 @@ export default async function EditGuardianPage({
     supabase
       .from("guardians")
       .select(
-        "id,full_name,email,mobile,whatsapp_number,occupation,address,city,country,nationality,preferred_language,preferred_contact_method,status,employer,job_title,work_email,work_phone",
+        "id,full_name,email,mobile,whatsapp_number,occupation,address,city,country,nationality,preferred_language,preferred_contact_method,status,employer,job_title,work_email,work_phone,legacy_payload",
       )
       .eq("school_id", profile.school_id)
       .eq("id", id)
@@ -49,12 +49,48 @@ export default async function EditGuardianPage({
   if (error || !guardian) notFound();
 
   const savedPhoneRows = phoneRows || [];
-  const primaryPhone = guardian.mobile || localPhone(savedPhoneRows.find((phone: any) => phone.is_primary)?.phone_number || "");
-  const additionalPhoneNumbers = savedPhoneRows
-    .filter((phone: any) => !phone.is_primary)
-    .map((phone: any) => localPhone(phone.phone_number))
-    .join("\n");
-  const phoneReviewRequired = Boolean(guardian.mobile && !normalizeGhanaPhone(guardian.mobile));
+  const legacyPayload =
+    guardian.legacy_payload && typeof guardian.legacy_payload === "object" && !Array.isArray(guardian.legacy_payload)
+      ? guardian.legacy_payload as Record<string, any>
+      : {};
+  const phoneMigration = legacyPayload.contact_phone_migration || {};
+  const originalMobileValue = String(guardian.mobile || phoneMigration.original_mobile || "");
+  const importedPhoneCandidates = splitGhanaPhoneCandidates(originalMobileValue);
+  const importedValidPhones = Array.from(
+    new Set(importedPhoneCandidates.map((candidate) => normalizeGhanaPhone(candidate)).filter((phone): phone is string => Boolean(phone))),
+  );
+  const savedPrimaryPhone = savedPhoneRows.find((phone: any) => phone.is_primary)?.phone_number;
+  const normalizedCurrentMobile = normalizeGhanaPhone(guardian.mobile);
+  const primaryPhone = savedPrimaryPhone
+    ? localPhone(savedPrimaryPhone)
+    : normalizedCurrentMobile
+      ? localPhone(normalizedCurrentMobile)
+      : importedValidPhones[0]
+        ? localPhone(importedValidPhones[0])
+        : "";
+  const additionalPhoneNumbers = savedPhoneRows.length
+    ? savedPhoneRows
+        .filter((phone: any) => !phone.is_primary)
+        .map((phone: any) => localPhone(phone.phone_number))
+        .join("\n")
+    : importedValidPhones
+        .filter((phone) => localPhone(phone) !== primaryPhone)
+        .map(localPhone)
+        .join("\n");
+  const originalMobileDigits = String(guardian.mobile || "").replace(/\D/g, "");
+  const originalWhatsAppDigits = String(guardian.whatsapp_number || "").replace(/\D/g, "");
+  const normalizedWhatsApp = normalizeGhanaPhone(guardian.whatsapp_number);
+  const whatsappPhone = normalizedWhatsApp
+    ? localPhone(normalizedWhatsApp)
+    : originalMobileDigits &&
+        originalMobileDigits === originalWhatsAppDigits &&
+        primaryPhone
+      ? primaryPhone
+      : guardian.whatsapp_number || "";
+  const invalidImportedPhoneCandidates = importedPhoneCandidates.filter((candidate) => !normalizeGhanaPhone(candidate));
+  const phoneReviewRequired = Boolean(
+    invalidImportedPhoneCandidates.length || phoneMigration.review_required,
+  );
 
   const studentIds = Array.from(new Set((links || []).map((link: any) => link.student_id)));
   const { data: students } = studentIds.length
@@ -102,7 +138,10 @@ export default async function EditGuardianPage({
       ) : null}
       {phoneReviewRequired ? (
         <div className="notice error">
-          This imported mobile value could not be split safely. Please verify it, enter one valid number in Mobile phone and any other numbers under Additional mobile numbers. The original imported value has been preserved for reference.
+          Some imported contact text still needs verification. Any valid Ghana mobile numbers have been separated below and can be saved now. Invalid entries are preserved in the original contact history and are not used as SMS recipients until corrected.
+          {phoneMigration.original_mobile ? (
+            <p><strong>Original imported mobile value:</strong> {String(phoneMigration.original_mobile)}</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -133,11 +172,11 @@ export default async function EditGuardianPage({
               maxLength={1000}
               placeholder={"024 123 4567\n055 123 4567"}
             />
-            <small className="muted">Enter one additional Ghana mobile number per line. Each number will be selectable separately when sending SMS.</small>
+            <small className="muted">Enter one number per line, or separate numbers with commas, semicolons, “or” or “and”. Each valid number will be selectable separately when sending SMS.</small>
           </div>
           <div className="field">
             <label>WhatsApp number</label>
-            <input name="whatsapp_number" type="tel" defaultValue={guardian.whatsapp_number || ""} maxLength={40} />
+            <input name="whatsapp_number" type="tel" defaultValue={whatsappPhone} maxLength={40} />
             <small className="muted">Enter a separate number if WhatsApp is not on the main phone.</small>
           </div>
           <div className="field">
