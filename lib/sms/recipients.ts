@@ -114,6 +114,17 @@ export function normalizeGhanaPhone(value: string | null | undefined): string | 
   return null;
 }
 
+/**
+ * Splits manually entered or imported contact text without splitting the
+ * spaces commonly used inside a formatted Ghana mobile number.
+ */
+export function splitGhanaPhoneCandidates(value: string | null | undefined): string[] {
+  return String(value || "")
+    .split(/\s*\b(?:or|and)\b\s*|[,;\r\n/|&]+/i)
+    .map((candidate) => candidate.trim())
+    .filter(Boolean);
+}
+
 export function maskGhanaPhone(value: string): string {
   const local = value.startsWith("233") ? "0" + value.slice(3) : value;
   if (local.length !== 10) return "••••" + local.slice(-4);
