@@ -151,6 +151,15 @@ export default async function EditGuardianPage({
 
       <form className="form-card" action={updateGuardianAction}>
         <input type="hidden" name="guardian_id" value={guardian.id} />
+        {phoneReviewRequired ? (
+          <div className="notice">
+            <label>
+              <input type="checkbox" name="confirm_phone_review" value="yes" />
+              {" "}I have verified the original imported contact information and corrected all phone numbers above.
+            </label>
+            <p className="muted">Only tick this after checking the original value and confirming that every number you want to keep is correct. You can leave it unchecked and save valid numbers now.</p>
+          </div>
+        ) : null}
 
         <h2 className="section-title">Main contact details</h2>
         <div className="form-grid">
