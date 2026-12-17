@@ -249,8 +249,8 @@ begin
   v_count := jsonb_array_length(coalesce(p_phone_numbers, '[]'::jsonb));
   select count(*)
   into v_primary_count
-  from jsonb_array_elements(coalesce(p_phone_numbers, '[]'::jsonb)) item
-  where coalesce((item ->> 'is_primary')::boolean, false);
+  from jsonb_array_elements(coalesce(p_phone_numbers, '[]'::jsonb)) as phone(item)
+  where coalesce((phone.item ->> 'is_primary')::boolean, false);
 
   if v_count > 0 and v_primary_count <> 1 then
     raise exception 'Exactly one phone number must be marked as primary';
@@ -266,10 +266,10 @@ begin
   select
     p_school_id,
     p_guardian_id,
-    item ->> 'phone_number',
-    coalesce(nullif(item ->> 'label', ''), 'Mobile'),
-    coalesce((item ->> 'is_primary')::boolean, false)
-  from jsonb_array_elements(coalesce(p_phone_numbers, '[]'::jsonb)) item;
+    phone.item ->> 'phone_number',
+    coalesce(nullif(phone.item ->> 'label', ''), 'Mobile'),
+    coalesce((phone.item ->> 'is_primary')::boolean, false)
+  from jsonb_array_elements(coalesce(p_phone_numbers, '[]'::jsonb)) as phone(item);
 end;
 $$;
 
