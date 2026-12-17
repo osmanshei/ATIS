@@ -125,7 +125,7 @@ export default async function GuardiansPage({
       .eq("school_id", profile.school_id)
       .in("guardian_id", guardianIds)
       .order("is_primary", { ascending: false })
-      .order("created_at", { ascending: true });
+      .order("label", { ascending: true });
     phoneRows = result.data || [];
     phoneRowsError = result.error;
   }
