@@ -140,7 +140,7 @@ export async function updateGuardianAction(formData: FormData) {
     .eq("school_id", profile.school_id)
     .eq("guardian_id", guardianId)
     .order("is_primary", { ascending: false })
-    .order("created_at", { ascending: true });
+    .order("label", { ascending: true });
 
   if (phoneRowsError) {
     redirect(
