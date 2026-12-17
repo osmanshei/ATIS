@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { normalizeGhanaPhone } from "@/lib/sms/recipients";
+import { normalizeGhanaPhone, splitGhanaPhoneCandidates } from "@/lib/sms/recipients";
 
 function value(formData: FormData, key: string) {
   return String(formData.get(key) || "").trim();
@@ -33,23 +33,23 @@ export async function updateGuardianAction(formData: FormData) {
 
   const rawMobileInput = optionalValue(formData, "mobile");
   const phoneInputs = [
-    rawMobileInput,
-    ...additionalPhoneText.split(/[\r\n,;]+/).map((phone) => phone.trim()).filter(Boolean),
-  ].filter((phone): phone is string => Boolean(phone));
+    ...splitGhanaPhoneCandidates(rawMobileInput),
+    ...splitGhanaPhoneCandidates(additionalPhoneText),
+  ];
 
   let normalizedPhones: string[] = [];
-  let phoneInputError = false;
+  const invalidPhoneInputs: string[] = [];
   for (const phoneInput of phoneInputs) {
     const normalized = normalizeGhanaPhone(phoneInput);
     if (!normalized) {
-      phoneInputError = true;
-      break;
+      if (!invalidPhoneInputs.includes(phoneInput)) invalidPhoneInputs.push(phoneInput);
+      continue;
     }
     if (!normalizedPhones.includes(normalized)) normalizedPhones.push(normalized);
   }
 
-  if (!phoneInputError && normalizedPhones.length > 10) {
-    redirect("/guardians/" + guardianId + "/edit?error=" + encodeURIComponent("A guardian can have up to 10 mobile numbers in this form."));
+  if (normalizedPhones.length > 10) {
+    redirect("/guardians/" + guardianId + "/edit?error=" + encodeURIComponent("A guardian can have up to 10 valid mobile numbers in this form."));
   }
 
   let primaryMobile = normalizedPhones.length
@@ -118,7 +118,7 @@ export async function updateGuardianAction(formData: FormData) {
   const { data: current, error: loadError } = await supabase
     .from("guardians")
     .select(
-      "id,user_id,full_name,email,mobile,whatsapp_number,occupation,address,city,country,nationality,preferred_language,preferred_contact_method,employer,job_title,work_email,work_phone",
+      "id,user_id,full_name,email,mobile,whatsapp_number,occupation,address,city,country,nationality,preferred_language,preferred_contact_method,employer,job_title,work_email,work_phone,legacy_payload",
     )
     .eq("id", guardianId)
     .eq("school_id", profile.school_id)
@@ -131,12 +131,24 @@ export async function updateGuardianAction(formData: FormData) {
   const currentMobileDigits = String(current.mobile || "").replace(/\D/g, "");
   const currentWhatsAppDigits = String(current.whatsapp_number || "").replace(/\D/g, "");
   const submittedWhatsAppDigits = String(payload.whatsapp_number || "").replace(/\D/g, "");
-  if (
+  const whatsappCandidates = splitGhanaPhoneCandidates(payload.whatsapp_number);
+  const normalizedWhatsApp = whatsappCandidates
+    .map((candidate) => normalizeGhanaPhone(candidate))
+    .find((phone): phone is string => Boolean(phone));
+  const invalidWhatsAppInputs = whatsappCandidates.filter((candidate) => !normalizeGhanaPhone(candidate));
+
+  if (normalizedWhatsApp) {
+    payload.whatsapp_number = "0" + normalizedWhatsApp.slice(3);
+  } else if (
     primaryMobile &&
     currentMobileDigits &&
     currentMobileDigits === currentWhatsAppDigits &&
-    submittedWhatsAppDigits === currentWhatsAppDigits
+    submittedWhatsAppDigits &&
+    currentMobileDigits.includes(submittedWhatsAppDigits)
   ) {
+    // The old mobile and WhatsApp fields held the same combined imported value.
+    // If the user has separated only part of that value, keep WhatsApp aligned
+    // with the first valid number instead of saving an invalid fragment.
     payload.whatsapp_number = primaryMobile;
   }
 
@@ -155,21 +167,24 @@ export async function updateGuardianAction(formData: FormData) {
     );
   }
 
-  if (phoneInputError) {
-    if (rawMobileInput === String(current.mobile || "").trim() && !additionalPhoneText) {
-      normalizedPhones = (currentPhoneRows || []).map((row: any) => row.phone_number);
-      primaryMobile = current.mobile;
-      phoneNumberPayload = [];
-      payload.mobile = current.mobile;
-    } else {
-      redirect(
-        "/guardians/" + guardianId + "/edit?error=" +
-          encodeURIComponent("Enter one valid Ghana mobile number in each phone field. If this imported number is unchanged, you can leave it as-is while updating other contact details."),
-      );
-    }
+  const currentPhoneValues = (currentPhoneRows || []).map((row: any) => row.phone_number);
+
+  // An invalid entry must not block valid numbers in the same form. If the
+  // user supplied no valid mobile at all, preserve the existing phone data
+  // rather than accidentally clearing it while the invalid value is reviewed.
+  if (invalidPhoneInputs.length > 0 && normalizedPhones.length === 0) {
+    normalizedPhones = [...currentPhoneValues];
+    primaryMobile = current.mobile;
+    phoneNumberPayload = [];
+    payload.mobile = current.mobile;
+  } else {
+    payload.mobile = primaryMobile;
   }
 
-  const currentPhoneValues = (currentPhoneRows || []).map((row: any) => row.phone_number);
+  const invalidReviewValues = [
+    ...invalidPhoneInputs,
+    ...invalidWhatsAppInputs.map((phone) => "WhatsApp: " + phone),
+  ];
   const nextPhoneValues = [...normalizedPhones];
   const phoneNumbersChanged = JSON.stringify(currentPhoneValues) !== JSON.stringify(nextPhoneValues);
 
@@ -179,6 +194,7 @@ export async function updateGuardianAction(formData: FormData) {
     return before !== after;
   });
   if (phoneNumbersChanged) changedFields.push("phone_numbers");
+  if (invalidReviewValues.length) changedFields.push("phone_review");
 
   const { data: updated, error: updateError } = await supabase
     .from("guardians")
@@ -200,6 +216,41 @@ export async function updateGuardianAction(formData: FormData) {
   if (changedFields.length) {
     try {
       const admin = createAdminClient();
+
+      if (invalidReviewValues.length) {
+        const existingLegacyPayload =
+          current.legacy_payload && typeof current.legacy_payload === "object" && !Array.isArray(current.legacy_payload)
+            ? { ...(current.legacy_payload as Record<string, unknown>) }
+            : {};
+        const existingPhoneHistory =
+          existingLegacyPayload.contact_phone_migration &&
+          typeof existingLegacyPayload.contact_phone_migration === "object" &&
+          !Array.isArray(existingLegacyPayload.contact_phone_migration)
+            ? { ...(existingLegacyPayload.contact_phone_migration as Record<string, unknown>) }
+            : {};
+        const previousReviewValues = Array.isArray(existingPhoneHistory.manual_review_values)
+          ? existingPhoneHistory.manual_review_values.filter((item): item is string => typeof item === "string")
+          : [];
+        const nextReviewValues = Array.from(new Set([...previousReviewValues, ...invalidReviewValues]));
+        const { error: historyError } = await admin
+          .from("guardians")
+          .update({
+            legacy_payload: {
+              ...existingLegacyPayload,
+              contact_phone_migration: {
+                ...existingPhoneHistory,
+                review_required: true,
+                review_reason: existingPhoneHistory.review_reason || "manual_phone_value_requires_review",
+                manual_review_values: nextReviewValues,
+                last_manual_review_at: new Date().toISOString(),
+                last_manual_review_by: user.id,
+              },
+            },
+          })
+          .eq("id", guardianId)
+          .eq("school_id", profile.school_id);
+        if (historyError) auditWarning = true;
+      }
 
       if (phoneNumbersChanged) {
         const { error: phoneSyncError } = await admin.rpc("replace_guardian_phone_numbers", {
@@ -247,6 +298,16 @@ export async function updateGuardianAction(formData: FormData) {
     redirect(
       "/guardians/" + guardianId + "/edit?warning=" +
         encodeURIComponent("The main guardian details were saved, but the separate phone-number list could not be updated. Please retry saving the phone numbers before sending SMS."),
+    );
+  }
+
+  if (invalidReviewValues.length) {
+    const extraAuditMessage = auditWarning
+      ? " The audit history or parent portal profile also needs an administrator's attention."
+      : "";
+    redirect(
+      "/guardians/" + guardianId + "/edit?warning=" +
+        encodeURIComponent("Valid mobile numbers were saved. One or more entries were not valid Ghana mobile numbers, so they were retained for later verification and excluded from SMS recipients." + extraAuditMessage),
     );
   }
 
