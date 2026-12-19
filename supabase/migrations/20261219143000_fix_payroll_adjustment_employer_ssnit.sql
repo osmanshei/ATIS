@@ -86,7 +86,7 @@ begin
     raise exception 'Deductions cannot exceed gross pay';
   end if;
 
-  update public.payroll_items
+  update public.payroll_items as pi
   set
     other_allowances = v_other_allowances,
     other_deductions = v_other_deductions,
@@ -100,18 +100,18 @@ begin
       + v_other_deductions,
     allowance_details =
       pg_catalog.jsonb_path_query_array(
-        coalesce(public.payroll_items.allowance_details, '[]'::jsonb),
+        coalesce(pi.allowance_details, '[]'::jsonb),
         '$[*] ? (@.type != "manual")'
       ) || coalesce(p_allowance_details, '[]'::jsonb),
     deduction_details =
       pg_catalog.jsonb_path_query_array(
-        coalesce(public.payroll_items.deduction_details, '[]'::jsonb),
+        coalesce(pi.deduction_details, '[]'::jsonb),
         '$[*] ? (@.type != "manual")'
       ) || coalesce(p_deduction_details, '[]'::jsonb),
     remarks = nullif(pg_catalog.btrim(coalesce(p_remarks, '')), ''),
     updated_at = pg_catalog.now()
-  where id = p_item_id
-    and school_id = v_school;
+  where pi.id = p_item_id
+    and pi.school_id = v_school;
 end;
 $function$;
 
