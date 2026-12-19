@@ -10,22 +10,54 @@ function value(formData: FormData, key: string) {
 }
 
 function detailsFromText(input: string) {
-  if (!input.trim()) return [];
-  return input
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [label, rawAmount] = line.split(":");
-      const amount = Number(String(rawAmount || "").trim());
-      return {
-        type: "manual",
-        label: String(label || "").trim(),
-        name: String(label || "").trim(),
-        amount: Number.isFinite(amount) ? amount : 0,
-      };
-    })
-    .filter((row) => row.label);
+  const rows: Array<{ type: string; label: string; name: string; amount: number }> = [];
+  const errors: string[] = [];
+
+  input.split(/\r?\n/).forEach((rawLine, index) => {
+    const line = rawLine.trim();
+    if (!line) return;
+
+    const separator = line.lastIndexOf(":");
+    if (separator <= 0) {
+      errors.push("Line " + (index + 1) + " must use Name: Amount.");
+      return;
+    }
+
+    const label = line.slice(0, separator).trim();
+    const amountText = line.slice(separator + 1).trim().replace(/,/g, "");
+    if (!label || !/^\d+(?:\.\d{1,2})?$/.test(amountText)) {
+      errors.push("Line " + (index + 1) + " must have a name and a non-negative amount with up to two decimal places.");
+      return;
+    }
+
+    const amount = Number(amountText);
+    if (!Number.isFinite(amount)) {
+      errors.push("Line " + (index + 1) + " has an invalid amount.");
+      return;
+    }
+
+    rows.push({ type: "manual", label, name: label, amount });
+  });
+
+  return { rows, errors };
+}
+
+function adjustmentAmount(input: string, label: string) {
+  const normalized = input.trim().replace(/,/g, "");
+  if (!normalized) return { amount: 0, error: null as string | null };
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) {
+    return {
+      amount: 0,
+      error: label + " must be a non-negative amount with up to two decimal places.",
+    };
+  }
+
+  const amount = Number(normalized);
+  if (!Number.isFinite(amount)) {
+    return { amount: 0, error: label + " is not a valid amount." };
+  }
+
+  return { amount, error: null as string | null };
 }
 
 export async function createPayrollRunAction(formData: FormData) {
@@ -75,16 +107,33 @@ export async function savePayrollItemAction(formData: FormData) {
   const { supabase } = await requireProfile(["admin", "supervisor", "accountant"]);
   const itemId = value(formData, "item_id");
   const runId = value(formData, "run_id");
-  const allowanceDetails = detailsFromText(value(formData, "allowance_details"));
-  const deductionDetails = detailsFromText(value(formData, "deduction_details"));
-  const typedAllowances = Number(value(formData, "other_allowances") || 0);
-  const typedDeductions = Number(value(formData, "other_deductions") || 0);
+  const allowanceParse = detailsFromText(value(formData, "allowance_details"));
+  const deductionParse = detailsFromText(value(formData, "deduction_details"));
+  const typedAllowances = adjustmentAmount(value(formData, "other_allowances"), "Other allowances");
+  const typedDeductions = adjustmentAmount(value(formData, "other_deductions"), "Other deductions");
+
+  const validationErrors = [
+    ...allowanceParse.errors,
+    ...deductionParse.errors,
+    ...(typedAllowances.error ? [typedAllowances.error] : []),
+    ...(typedDeductions.error ? [typedDeductions.error] : []),
+  ];
+  if (validationErrors.length) {
+    redirect(
+      "/payroll/" + runId + "?error=" +
+        encodeURIComponent(validationErrors.join(" ")),
+    );
+  }
+
+  const allowanceDetails = allowanceParse.rows;
+  const deductionDetails = deductionParse.rows;
+  // A breakdown is the source of truth when present; otherwise use the total field.
   const allowances = allowanceDetails.length
-    ? allowanceDetails.reduce((sum, row) => sum + Number(row.amount || 0), 0)
-    : typedAllowances;
+    ? allowanceDetails.reduce((sum, row) => sum + row.amount, 0)
+    : typedAllowances.amount;
   const deductions = deductionDetails.length
-    ? deductionDetails.reduce((sum, row) => sum + Number(row.amount || 0), 0)
-    : typedDeductions;
+    ? deductionDetails.reduce((sum, row) => sum + row.amount, 0)
+    : typedDeductions.amount;
 
   const { error } = await supabase.rpc("save_payroll_item", {
     p_item_id: itemId,
