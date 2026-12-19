@@ -160,6 +160,15 @@ export default async function PayrollRunPage({
             <h2>Salary details</h2>
           </div>
         </div>
+        {editable ? (
+          <p className="muted">
+            Adjustments are added to the existing payroll calculation; they do not replace base pay, automatic allowances,
+            employer SSNIT, employee SSNIT or loan deductions. Net pay is calculated as base pay + automatic allowances
+            + employer SSNIT + other allowances - employee SSNIT - loan deductions - other deductions. If you enter
+            breakdown lines, their sum replaces the amount in the corresponding “Other” field; do not enter the same
+            adjustment in both places.
+          </p>
+        ) : null}
 
         <div className="payroll-item-list">
           {(items || []).map((item: any) => {
@@ -189,7 +198,7 @@ export default async function PayrollRunPage({
                 </div>
 
                 <div className="field">
-                  <label>Other allowances</label>
+                  <label>Other allowances (additional)</label>
                   <input name="other_allowances" type="number" min="0" step="0.01" defaultValue={Number(item.other_allowances || 0).toFixed(2)} readOnly={!editable} />
                 </div>
 
@@ -209,12 +218,12 @@ export default async function PayrollRunPage({
                 </div>
 
                 <div className="field">
-                  <label>Other deductions</label>
+                  <label>Other deductions (additional)</label>
                   <input name="other_deductions" type="number" min="0" step="0.01" defaultValue={Number(item.other_deductions || 0).toFixed(2)} readOnly={!editable} />
                 </div>
 
                 <div className="payroll-net">
-                  <span>Net pay</span>
+                  <span>Current net pay</span>
                   <strong>{money(item.net_pay)}</strong>
                 </div>
 
@@ -247,7 +256,7 @@ export default async function PayrollRunPage({
                         defaultValue={manualDetailsToText(item.allowance_details)}
                         placeholder={"Responsibility: 100.00\nTransport: 50.00"}
                       />
-                      <small>Only discretionary/manual items. One per line: Name: Amount</small>
+                      <small>Optional itemisation. One per line: Name: Amount. If any lines are entered, their sum is used instead of the Other allowances amount above.</small>
                     </div>
 
                     <div className="field payroll-detail-field">
@@ -258,7 +267,7 @@ export default async function PayrollRunPage({
                         defaultValue={manualDetailsToText(item.deduction_details)}
                         placeholder={"Advance: 50.00\nOther: 20.00"}
                       />
-                      <small>Only discretionary/manual items. One per line: Name: Amount</small>
+                      <small>Optional itemisation. One per line: Name: Amount. If any lines are entered, their sum is used instead of the Other deductions amount above.</small>
                     </div>
 
                     <div className="field">
