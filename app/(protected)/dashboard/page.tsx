@@ -101,7 +101,9 @@ async function loadFinanceOverview(supabase: any, schoolId: string, termId: stri
 
   return {
     balances: balancesResult.data || [],
+    balanceError: balancesResult.error?.message || null,
     arrears: arrearsResult.data || [],
+    arrearsError: arrearsResult.error?.message || null,
     feeItemCount: feeItemsResult.count || 0,
     recentPayments: paymentsResult.data || [],
     latestPayroll: payrollResult.data?.[0] || null,
@@ -389,9 +391,11 @@ export default async function DashboardPage({
       .eq("school_id", profile.school_id)
       .order("created_at", { ascending: false })
       .limit(4);
-    const collectionRate = totals.billed
-      ? Math.round((totals.paid / totals.billed) * 1000) / 10
-      : 0;
+    const collectionRate = finance.balanceError
+      ? null
+      : totals.billed
+        ? Math.round((totals.paid / totals.billed) * 1000) / 10
+        : 0;
 
     return (
       <>
@@ -411,10 +415,10 @@ export default async function DashboardPage({
         <TermSwitcher terms={terms} selectedTermId={termId} />
         {finance.hasError ? <div className="notice error">Some finance figures could not be loaded. Please verify them in the Finance module.</div> : null}
         <div className="cards dashboard-kpis">
-          <div className="metric-card"><span className="metric-kicker">Net fees billed</span><strong>{money(totals.billed)}</strong><small>{finance.feeItemCount} active fee items · {finance.balances.length} students billed</small></div>
-          <div className="metric-card"><span className="metric-kicker">Term fee collections</span><strong>{money(totals.paid)}</strong><small>{collectionRate}% of current-term fees</small></div>
-          <div className="metric-card"><span className="metric-kicker">Current-term outstanding</span><strong>{money(totals.outstanding)}</strong><small>Unpaid balances for the selected term</small></div>
-          <div className="metric-card"><span className="metric-kicker">Historical arrears</span><strong>{money(totals.arrears)}</strong><small>{totals.studentsWithArrears} students with remaining arrears</small></div>
+          <div className="metric-card"><span className="metric-kicker">Net fees billed</span><strong>{finance.balanceError ? "Unavailable" : money(totals.billed)}</strong><small>{finance.balanceError ? "Fee balance summary unavailable" : finance.feeItemCount + " active fee items · " + finance.balances.length + " students billed"}</small></div>
+          <div className="metric-card"><span className="metric-kicker">Term fee collections</span><strong>{finance.balanceError ? "Unavailable" : money(totals.paid)}</strong><small>{finance.balanceError ? "Collection rate unavailable" : collectionRate + "% of current-term fees"}</small></div>
+          <div className="metric-card"><span className="metric-kicker">Current-term outstanding</span><strong>{finance.balanceError ? "Unavailable" : money(totals.outstanding)}</strong><small>Unpaid balances for the selected term</small></div>
+          <div className="metric-card"><span className="metric-kicker">Historical arrears</span><strong>{finance.arrearsError ? "Unavailable" : money(totals.arrears)}</strong><small>{finance.arrearsError ? "Arrears summary unavailable" : totals.studentsWithArrears + " students with remaining arrears"}</small></div>
           <div className="metric-card"><span className="metric-kicker">Feeding payments</span><strong>{money(totals.feedingPaid)}</strong><small>{money(totals.feedingCharges)} in feeding charges</small></div>
           <div className="metric-card"><span className="metric-kicker">Latest payroll net</span><strong>{finance.latestPayroll ? money(finance.latestPayroll.net_total) : "—"}</strong><small>{finance.latestPayroll ? monthLabel(finance.latestPayroll.payroll_month) + " · " + finance.latestPayroll.status : "No payroll run recorded"}</small></div>
         </div>
@@ -422,10 +426,10 @@ export default async function DashboardPage({
           <section className="panel-section dashboard-panel">
             <div className="section-heading"><div><div className="eyebrow">School fees</div><h2>Collection position</h2></div><Link className="text-link" href={"/finance/balances?term=" + termId}>Review balances →</Link></div>
             <div className="dashboard-mini-grid">
-              <div className="dashboard-mini-stat"><span>Student credits</span><strong>{money(totals.credits)}</strong></div>
-              <div className="dashboard-mini-stat"><span>Total outstanding incl. arrears</span><strong>{money(totals.outstanding + totals.arrears)}</strong></div>
+              <div className="dashboard-mini-stat"><span>Student credits</span><strong>{finance.balanceError ? "Unavailable" : money(totals.credits)}</strong></div>
+              <div className="dashboard-mini-stat"><span>Total outstanding incl. arrears</span><strong>{finance.balanceError || finance.arrearsError ? "Unavailable" : money(totals.outstanding + totals.arrears)}</strong></div>
             </div>
-            {!finance.balances.length ? <p className="dashboard-muted-note">No student fee balances are available for this term yet.</p> : <p className="dashboard-muted-note">Current-term fee balances and historical arrears are shown separately to avoid mixing the two ledgers.</p>}
+            {finance.balanceError ? <p className="dashboard-muted-note">Fee balances are temporarily unavailable. Please try again shortly.</p> : !finance.balances.length ? <p className="dashboard-muted-note">No student fee balances are available for this term yet.</p> : <p className="dashboard-muted-note">Current-term fee balances and historical arrears are shown separately to avoid mixing the two ledgers.</p>}
           </section>
           <section className="panel-section dashboard-panel">
             <div className="section-heading"><div><div className="eyebrow">Other financial records</div><h2>Feeding & payroll</h2></div><Link className="text-link" href="/payroll">Payroll history →</Link></div>
@@ -714,14 +718,14 @@ export default async function DashboardPage({
             <Link className="text-link" href={"/finance/balances?term=" + termId}>Review balances →</Link>
           </div>
           <div className="dashboard-mini-grid">
-            <div className="dashboard-mini-stat"><span>Net fees billed</span><strong>{money(financeSummary.billed)}</strong></div>
-            <div className="dashboard-mini-stat"><span>Current-term collections</span><strong>{money(financeSummary.paid)}</strong></div>
-            <div className="dashboard-mini-stat"><span>Current-term outstanding</span><strong>{money(financeSummary.outstanding)}</strong></div>
-            <div className="dashboard-mini-stat"><span>Historical arrears</span><strong>{money(financeSummary.arrears)}</strong></div>
+            <div className="dashboard-mini-stat"><span>Net fees billed</span><strong>{finance.balanceError ? "Unavailable" : money(financeSummary.billed)}</strong></div>
+            <div className="dashboard-mini-stat"><span>Current-term collections</span><strong>{finance.balanceError ? "Unavailable" : money(financeSummary.paid)}</strong></div>
+            <div className="dashboard-mini-stat"><span>Current-term outstanding</span><strong>{finance.balanceError ? "Unavailable" : money(financeSummary.outstanding)}</strong></div>
+            <div className="dashboard-mini-stat"><span>Historical arrears</span><strong>{finance.arrearsError ? "Unavailable" : money(financeSummary.arrears)}</strong></div>
           </div>
           <div className="dashboard-finance-footer">
-            <span>{finance.feeItemCount} active fee items · {finance.balances.length} students billed</span>
-            <strong>Combined outstanding: {money(financeSummary.outstanding + financeSummary.arrears)}</strong>
+            <span>{finance.balanceError ? "Fee balance summary unavailable" : finance.feeItemCount + " active fee items · " + finance.balances.length + " students billed"}</span>
+            <strong>Combined outstanding: {finance.balanceError || finance.arrearsError ? "Unavailable" : money(financeSummary.outstanding + financeSummary.arrears)}</strong>
           </div>
           <p className="dashboard-muted-note">Current-term fees and imported historical arrears are reported separately so that old balances are not confused with this term’s charges.</p>
         </section>
