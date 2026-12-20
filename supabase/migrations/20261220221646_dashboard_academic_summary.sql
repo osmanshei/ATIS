@@ -2,17 +2,15 @@ create or replace function public.get_dashboard_academic_summary(p_term_id uuid)
 returns table(result_rows bigint, complete_rows bigint)
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $function$
 declare
   v_school_id uuid;
   v_role public.app_role;
 begin
-  select p.school_id, p.role
-    into v_school_id, v_role
-  from public.profiles p
-  where p.user_id = auth.uid();
+  v_school_id := public.current_school_id();
+  v_role := public.current_app_role();
 
   if v_school_id is null
      or v_role is null
@@ -137,7 +135,7 @@ end;
 $function$;
 
 comment on function public.get_dashboard_academic_summary(uuid) is
-  'Returns school-scoped academic dashboard result and completion counts for admins and supervisors without evaluating the full student_subject_results view.';
+  'Returns school-scoped academic dashboard result and completion counts for admins and supervisors using the caller''s row-level security context.';
 
 revoke all on function public.get_dashboard_academic_summary(uuid) from public;
 revoke all on function public.get_dashboard_academic_summary(uuid) from anon;
