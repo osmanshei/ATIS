@@ -527,7 +527,7 @@ export default async function DashboardPage({
     );
   }
 
-  const finance = await loadFinanceOverview(supabase, termId);
+  const finance = await loadFinanceOverview(supabase, profile.school_id, termId);
   const financeSummary = financeTotals(finance);
 
   const [
