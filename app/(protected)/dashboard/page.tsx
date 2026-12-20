@@ -674,7 +674,7 @@ export default async function DashboardPage({
         <div className="metric-card"><span className="metric-kicker">Active classes</span><strong>{classesResult.error ? "—" : classRows.length}</strong><small>Class and section records</small></div>
         <div className="metric-card"><span className="metric-kicker">Parents / guardians</span><strong>{guardiansResult.count ?? "—"}</strong><small>Guardian directory records</small></div>
         <div className="metric-card"><span className="metric-kicker">Open admissions</span><strong>{admissionsResult.count ?? "—"}</strong><small>Registered, under review or admitted</small></div>
-        <div className="metric-card"><span className="metric-kicker">Fees collected today</span><strong>{finance.todayPaymentsError ? "Unavailable" : money(totals.todayCollection)}</strong><small>{finance.todayPaymentsError ? "Daily collection figure unavailable" : (totals.todayPaymentCount + (totals.todayPaymentCount === 1 ? " payment" : " payments") + " · all terms · excludes reversals")}</small></div>
+        <div className="metric-card"><span className="metric-kicker">Fees collected today</span><strong>{finance.todayPaymentsError ? "Unavailable" : money(financeSummary.todayCollection)}</strong><small>{finance.todayPaymentsError ? "Daily collection figure unavailable" : (financeSummary.todayPaymentCount + (financeSummary.todayPaymentCount === 1 ? " payment" : " payments") + " · all terms · excludes reversals")}</small></div>
         <div className="metric-card"><span className="metric-kicker">Present today</span><strong>{todayMarked ? todayPresent : "—"}</strong><small>{todayMarked ? todayRate + "% attendance · " + todayAbsent + " absent" : "No registers recorded today"}</small></div>
       </div>
 
