@@ -53,7 +53,7 @@ function total(rows: any[], key: string) {
   return (rows || []).reduce((sum, row) => sum + Number(row[key] || 0), 0);
 }
 
-async function loadFinanceOverview(supabase: any, termId: string) {
+async function loadFinanceOverview(supabase: any, schoolId: string, termId: string) {
   const [
     balancesResult,
     arrearsResult,
@@ -65,19 +65,23 @@ async function loadFinanceOverview(supabase: any, termId: string) {
     supabase
       .from("finance_student_summary")
       .select("student_id,net_fees,amount_paid,outstanding_balance,credit_balance")
+      .eq("school_id", schoolId)
       .eq("term_id", termId),
     supabase
       .from("student_fee_arrears_summary")
       .select("student_id,remaining_arrears")
+      .eq("school_id", schoolId)
       .gt("remaining_arrears", 0),
     supabase
       .from("fee_items")
       .select("id", { count: "exact", head: true })
+      .eq("school_id", schoolId)
       .eq("term_id", termId)
       .eq("is_active", true),
     supabase
       .from("fee_payment_summary")
       .select("id,student_id,first_name,middle_name,last_name,class_name,section,amount,payment_date,receipt_no,payment_method,is_reversed")
+      .eq("school_id", schoolId)
       .eq("term_id", termId)
       .order("payment_date", { ascending: false })
       .limit(6),
@@ -85,11 +89,13 @@ async function loadFinanceOverview(supabase: any, termId: string) {
       .from("payroll_run_summary")
       .select("id,run_no,payroll_month,status,staff_count,net_total,pay_date")
       .order("payroll_month", { ascending: false })
+      .eq("school_id", schoolId)
       .order("created_at", { ascending: false })
       .limit(1),
     supabase
       .from("feeding_wallet_entries")
       .select("entry_type,amount")
+      .eq("school_id", schoolId)
       .eq("term_id", termId),
   ]);
 
@@ -217,10 +223,12 @@ export default async function DashboardPage({
     supabase
       .from("academic_years")
       .select("id,name,starts_on,ends_on,is_current")
+      .eq("school_id", profile.school_id)
       .order("starts_on", { ascending: false }),
     supabase
       .from("terms")
       .select("id,name,is_current,starts_on,ends_on,academic_year_id")
+      .eq("school_id", profile.school_id)
       .order("starts_on", { ascending: true }),
   ]);
 
@@ -248,7 +256,8 @@ export default async function DashboardPage({
   if (profile.role === "teacher") {
     const { data: assignments } = await supabase
       .from("teacher_assignment_summary")
-      .select("id,class_id,class_name,section,subject_name,subject_code,is_class_teacher,periods_per_week")
+      .select("id,school_id,class_id,class_name,section,subject_name,subject_code,is_class_teacher,periods_per_week")
+      .eq("school_id", profile.school_id)
       .order("class_name")
       .order("subject_name");
 
@@ -261,6 +270,7 @@ export default async function DashboardPage({
       ? await supabase
           .from("attendance_session_summary")
           .select("id,class_id,total_count,present_count,late_count,absent_count")
+          .eq("school_id", profile.school_id)
           .eq("attendance_date", today)
           .in("class_id", classIds)
       : { data: [] as any[] };
@@ -371,11 +381,12 @@ export default async function DashboardPage({
   }
 
   if (profile.role === "accountant") {
-    const finance = await loadFinanceOverview(supabase, termId);
+    const finance = await loadFinanceOverview(supabase, profile.school_id, termId);
     const totals = financeTotals(finance);
     const recentSmsResult = await supabase
       .from("sms_message_batches")
       .select("id,category,sender_id,status,recipient_count,created_at")
+      .eq("school_id", profile.school_id)
       .order("created_at", { ascending: false })
       .limit(4);
     const collectionRate = totals.billed
@@ -456,13 +467,13 @@ export default async function DashboardPage({
       feedingRowsResult,
       smsResult,
     ] = await Promise.all([
-      supabase.from("student_role_directory").select("id", { count: "exact", head: true }).eq("status", "active"),
-      supabase.from("guardian_role_directory").select("id", { count: "exact", head: true }),
-      supabase.from("admission_role_directory").select("id", { count: "exact", head: true }).in("status", ["registered", "under_review", "admitted"]),
-      supabase.from("fee_payment_summary").select("id,student_id,first_name,middle_name,last_name,class_name,section,amount,payment_date,receipt_no,payment_method,is_reversed").order("payment_date", { ascending: false }).limit(6),
-      supabase.from("fee_payment_summary").select("id,amount,is_reversed").eq("payment_date", today),
-      supabase.from("feeding_daily_register").select("student_id,attendance_status,payment_mark,daily_charge").eq("feeding_date", today),
-      supabase.from("sms_message_batches").select("id,category,sender_id,status,recipient_count,created_at").order("created_at", { ascending: false }).limit(4),
+      supabase.from("student_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("status", "active"),
+      supabase.from("guardian_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id),
+      supabase.from("admission_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id).in("status", ["registered", "under_review", "admitted"]),
+      supabase.from("fee_payment_summary").select("id,school_id,student_id,first_name,middle_name,last_name,class_name,section,amount,payment_date,receipt_no,payment_method,is_reversed").eq("school_id", profile.school_id).order("payment_date", { ascending: false }).limit(6),
+      supabase.from("fee_payment_summary").select("id,school_id,amount,is_reversed").eq("school_id", profile.school_id).eq("payment_date", today),
+      supabase.from("feeding_daily_register").select("school_id,student_id,attendance_status,payment_mark,daily_charge").eq("school_id", profile.school_id).eq("feeding_date", today),
+      supabase.from("sms_message_batches").select("id,school_id,category,sender_id,status,recipient_count,created_at").eq("school_id", profile.school_id).order("created_at", { ascending: false }).limit(4),
     ]);
     const todayPayments = todayPaymentsResult.data || [];
     const validTodayPayments = todayPayments.filter((payment: any) => !payment.is_reversed);
@@ -535,20 +546,20 @@ export default async function DashboardPage({
     smsResult,
     activityResult,
   ] = await Promise.all([
-    supabase.from("student_role_directory").select("id", { count: "exact", head: true }).eq("status", "active"),
-    supabase.from("staff_role_directory").select("id", { count: "exact", head: true }).eq("status", "active"),
-    supabase.from("class_summary").select("id,class_name,section,total_strength,grade_level,is_active").eq("is_active", true).order("grade_level", { ascending: true }).order("class_name"),
+    supabase.from("student_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("status", "active"),
+    supabase.from("staff_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("status", "active"),
+    supabase.from("class_summary").select("id,school_id,class_name,section,total_strength,grade_level,is_active").eq("school_id", profile.school_id).eq("is_active", true).order("grade_level", { ascending: true }).order("class_name"),
     supabase.from("guardian_role_directory").select("id", { count: "exact", head: true }),
     supabase.from("admission_role_directory").select("id", { count: "exact", head: true }).in("status", ["registered", "under_review", "admitted"]),
-    supabase.from("attendance_session_summary").select("id,class_id,class_name,section,total_count,present_count,late_count,absent_count,attendance_percentage,is_locked").eq("attendance_date", today).order("class_name"),
-    supabase.from("attendance_session_summary").select("id,total_count,present_count,late_count,absent_count").eq("term_id", termId),
-    supabase.from("assessment_setups").select("id,status").eq("term_id", termId),
-    supabase.from("student_subject_results").select("setup_id", { count: "exact", head: true }).eq("term_id", termId),
-    supabase.from("student_subject_results").select("setup_id", { count: "exact", head: true }).eq("term_id", termId).eq("result_complete", true),
-    supabase.from("result_publications").select("id,class_id,status").eq("term_id", termId),
-    supabase.from("staff_attendance").select("id,status,early").eq("attendance_date", today),
+    supabase.from("attendance_session_summary").select("id,school_id,class_id,class_name,section,total_count,present_count,late_count,absent_count,attendance_percentage,is_locked").eq("school_id", profile.school_id).eq("attendance_date", today).order("class_name"),
+    supabase.from("attendance_session_summary").select("id,school_id,total_count,present_count,late_count,absent_count").eq("school_id", profile.school_id).eq("term_id", termId),
+    supabase.from("assessment_setups").select("id,school_id,status").eq("school_id", profile.school_id).eq("term_id", termId),
+    supabase.from("student_subject_results").select("setup_id,school_id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("term_id", termId),
+    supabase.from("student_subject_results").select("setup_id,school_id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("term_id", termId).eq("result_complete", true),
+    supabase.from("result_publications").select("id,school_id,class_id,status").eq("school_id", profile.school_id).eq("term_id", termId),
+    supabase.from("staff_attendance").select("id,school_id,status,early").eq("school_id", profile.school_id).eq("attendance_date", today),
     supabase.from("sms_message_batches").select("id,category,sender_id,status,recipient_count,created_at").order("created_at", { ascending: false }).limit(4),
-    supabase.from("audit_logs").select("id,action,entity_type,created_at").order("created_at", { ascending: false }).limit(7),
+    supabase.from("audit_logs").select("id,school_id,action,entity_type,created_at").eq("school_id", profile.school_id).order("created_at", { ascending: false }).limit(7),
   ]);
 
   const classRows = classesResult.data || [];
