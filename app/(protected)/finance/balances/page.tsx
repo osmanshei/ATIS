@@ -10,14 +10,15 @@ export default async function BalancesPage({
 }: {
   searchParams: Promise<{ term?: string; class?: string }>;
 }) {
-  const { supabase } = await requireProfile(["admin", "supervisor", "accountant"]);
+  const { supabase, profile } = await requireProfile(["admin", "supervisor", "accountant"]);
   const params = await searchParams;
 
   const [{ data: terms }, { data: classes }] = await Promise.all([
-    supabase.from("terms").select("id,name,is_current,starts_on").order("starts_on"),
+    supabase.from("terms").select("id,name,is_current,starts_on").eq("school_id", profile.school_id).order("starts_on"),
     supabase
       .from("classes")
       .select("id,class_name,section,grade_level")
+      .eq("school_id", profile.school_id)
       .eq("is_active", true)
       .order("grade_level", { nullsFirst: true })
       .order("class_name"),
@@ -35,17 +36,19 @@ export default async function BalancesPage({
     .select(
       "student_id,admission_number,first_name,middle_name,last_name,class_id,class_name,section,gross_fees,concession_amount,additional_adjustment,net_fees,amount_paid,outstanding_balance,credit_balance",
     )
+    .eq("school_id", profile.school_id)
     .eq("term_id", termId)
     .order("class_name")
     .order("first_name");
 
   if (classId) query = query.eq("class_id", classId);
 
-  const { data: rows } = await query;
+  const { data: rows, error: balancesError } = await query;
 
   let arrearsQuery = supabase
     .from("student_fee_arrears_summary")
     .select("student_id,class_id,original_arrears_amount,arrears_paid,remaining_arrears,updated_at")
+    .eq("school_id", profile.school_id)
     .order("updated_at", { ascending: false });
 
   if (classId) arrearsQuery = arrearsQuery.eq("class_id", classId);
@@ -58,6 +61,7 @@ export default async function BalancesPage({
     ? await supabase
         .from("student_role_directory")
         .select("id,admission_number,first_name,middle_name,last_name")
+        .eq("school_id", profile.school_id)
         .in("id", arrearsStudentIds)
     : { data: [] as any[] };
 
@@ -89,7 +93,16 @@ export default async function BalancesPage({
         <Link className="button secondary" href={"/finance?term=" + termId}>Back to finance</Link>
       </div>
 
-      {arrearsError ? <div className="notice error">Historical arrears could not be loaded. The combined totals below may be incomplete until database migration 0023 is applied in Supabase.</div> : null}
+      {balancesError ? (
+        <div className="notice error">
+          Student fee balances could not be calculated. The totals are unavailable, not zero. Please refresh and try again.
+        </div>
+      ) : null}
+      {arrearsError ? (
+        <div className="notice error">
+          Historical arrears could not be loaded. Combined outstanding is unavailable until this is resolved.
+        </div>
+      ) : null}
 
       <form className="form-card form-grid" method="get">
         <div className="field">
@@ -113,27 +126,27 @@ export default async function BalancesPage({
       <div className="teacher-summary-grid">
         <div className="metric-card">
           <span className="metric-kicker">Net fees</span>
-          <strong>{money(netFees)}</strong>
+          <strong>{balancesError ? "Unavailable" : money(netFees)}</strong>
           <small>After concessions and adjustments</small>
         </div>
         <div className="metric-card">
           <span className="metric-kicker">Applied to current-term fees</span>
-          <strong>{money(paid)}</strong>
+          <strong>{balancesError ? "Unavailable" : money(paid)}</strong>
           <small>Payments allocated to current-term charges</small>
         </div>
         <div className="metric-card">
           <span className="metric-kicker">Current-term outstanding</span>
-          <strong>{money(outstanding)}</strong>
-          <small>{debtors} students with balances</small>
+          <strong>{balancesError ? "Unavailable" : money(outstanding)}</strong>
+          <small>{balancesError ? "Balance figures unavailable" : debtors + " students with balances"}</small>
         </div>
         <div className="metric-card">
           <span className="metric-kicker">Previous arrears remaining</span>
-          <strong>{money(arrearsTotal)}</strong>
-          <small>{arrearsRows?.length || 0} imported opening balances</small>
+          <strong>{arrearsError ? "Unavailable" : money(arrearsTotal)}</strong>
+          <small>{arrearsError ? "Arrears figures unavailable" : (arrearsRows?.length || 0) + " imported opening balances"}</small>
         </div>
         <div className="metric-card">
           <span className="metric-kicker">Combined outstanding</span>
-          <strong>{money(combinedOutstanding)}</strong>
+          <strong>{balancesError || arrearsError ? "Unavailable" : money(combinedOutstanding)}</strong>
           <small>Current term plus previous arrears</small>
         </div>
       </div>
@@ -163,8 +176,8 @@ export default async function BalancesPage({
                   <td><strong>{money(r.net_fees)}</strong></td>
                   <td>{money(r.amount_paid)}</td>
                   <td><strong className={currentTermBalance > 0 ? "finance-due" : ""}>{money(currentTermBalance)}</strong></td>
-                  <td>{previousArrears > 0 ? <strong className="finance-due">{money(previousArrears)}</strong> : "—"}</td>
-                  <td><strong className={combinedDue > 0 ? "finance-due" : ""}>{money(combinedDue)}</strong></td>
+                  <td>{arrearsError ? "—" : previousArrears > 0 ? <strong className="finance-due">{money(previousArrears)}</strong> : "—"}</td>
+                  <td>{arrearsError ? "—" : <strong className={combinedDue > 0 ? "finance-due" : ""}>{money(combinedDue)}</strong>}</td>
                   <td>{Number(r.credit_balance || 0) > 0 ? money(r.credit_balance) : "—"}</td>
                   <td>
                     <Link className="button secondary compact" href={"/finance/student/" + r.student_id + "?term=" + termId}>
@@ -174,8 +187,10 @@ export default async function BalancesPage({
                 </tr>
               );
             })}
-            {!rows?.length ? (
-              <tr><td colSpan={12} className="muted">No student fee balances are available. Configure fee items first.</td></tr>
+            {balancesError ? (
+              <tr><td colSpan={12} className="muted">Student fee balances could not be loaded. Please refresh and try again.</td></tr>
+            ) : !rows?.length ? (
+              <tr><td colSpan={12} className="muted">No student fee balances are available for this term.</td></tr>
             ) : null}
           </tbody>
         </table>
@@ -218,7 +233,9 @@ export default async function BalancesPage({
                   </tr>
                 );
               })}
-              {!arrearsRows?.length ? (
+              {arrearsError ? (
+                <tr><td colSpan={7} className="muted">Historical arrears could not be loaded.</td></tr>
+              ) : !arrearsRows?.length ? (
                 <tr><td colSpan={7} className="muted">No historical arrears have been imported yet.</td></tr>
               ) : null}
             </tbody>
