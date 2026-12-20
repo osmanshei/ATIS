@@ -549,8 +549,7 @@ export default async function DashboardPage({
     todayAttendanceResult,
     termAttendanceResult,
     setupsResult,
-    resultRowsResult,
-    completeRowsResult,
+    academicSummaryResult,
     publicationsResult,
     staffAttendanceResult,
     smsResult,
@@ -564,8 +563,9 @@ export default async function DashboardPage({
     supabase.from("attendance_session_summary").select("id,school_id,class_id,class_name,section,total_count,present_count,late_count,absent_count,attendance_percentage,is_locked").eq("school_id", profile.school_id).eq("attendance_date", today).order("class_name"),
     supabase.from("attendance_session_summary").select("id,school_id,total_count,present_count,late_count,absent_count").eq("school_id", profile.school_id).eq("term_id", termId),
     supabase.from("assessment_setups").select("id,school_id,status").eq("school_id", profile.school_id).eq("term_id", termId),
-    supabase.from("student_subject_results").select("setup_id,school_id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("term_id", termId),
-    supabase.from("student_subject_results").select("setup_id,school_id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("term_id", termId).eq("result_complete", true),
+    termId
+      ? supabase.rpc("get_dashboard_academic_summary", { p_term_id: termId }).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
     supabase.from("result_publications").select("id,school_id,class_id,status").eq("school_id", profile.school_id).eq("term_id", termId),
     supabase.from("staff_attendance").select("id,school_id,status,early").eq("school_id", profile.school_id).eq("attendance_date", today),
     supabase.from("sms_message_batches").select("id,school_id,category,sender_id,status,recipient_count,created_at").eq("school_id", profile.school_id).order("created_at", { ascending: false }).limit(4),
@@ -586,19 +586,31 @@ export default async function DashboardPage({
   const termAbsent = total(termSessions, "absent_count");
   const termRate = termMarkedStudents ? Math.round((termPresent / termMarkedStudents) * 1000) / 10 : 0;
   const setupRows = setupsResult.data || [];
-  const activeSetups = setupRows.filter((row: any) => row.status === "active").length;
-  const draftSetups = setupRows.filter((row: any) => row.status === "draft").length;
-  const resultRows = resultRowsResult.count ?? 0;
-  const completeRows = completeRowsResult.count ?? 0;
+  const activeSetups = setupsResult.error
+    ? null
+    : setupRows.filter((row: any) => row.status === "active").length;
+  const draftSetups = setupsResult.error
+    ? null
+    : setupRows.filter((row: any) => row.status === "draft").length;
+  const academicSummary = academicSummaryResult.data as
+    | { result_rows: number | string; complete_rows: number | string }
+    | null;
+  const academicSummaryError = Boolean(
+    academicSummaryResult.error || (termId && !academicSummary)
+  );
+  const resultRows = academicSummary ? Number(academicSummary.result_rows || 0) : 0;
+  const completeRows = academicSummary ? Number(academicSummary.complete_rows || 0) : 0;
   const publicationRows = publicationsResult.data || [];
-  const publishedClasses = publicationRows.filter((row: any) => row.status === "published").length;
+  const publishedClasses = publicationsResult.error
+    ? null
+    : publicationRows.filter((row: any) => row.status === "published").length;
   const staffAttendanceRows = staffAttendanceResult.data || [];
   const staffPresent = staffAttendanceRows.filter((row: any) => ["present", "late"].includes(row.status)).length;
   const staffEarly = staffAttendanceRows.filter((row: any) => row.early).length;
   const communications = smsResult.data || [];
   const activity = activityResult.data || [];
   const attendanceError = Boolean(todayAttendanceResult.error || termAttendanceResult.error);
-  const academicError = Boolean(setupsResult.error || resultRowsResult.error || completeRowsResult.error || publicationsResult.error);
+  const academicError = Boolean(setupsResult.error || academicSummaryError || publicationsResult.error);
   const peopleError = Boolean(studentsResult.error || staffResult.error || classesResult.error || guardiansResult.error || admissionsResult.error);
   const todayLabel = new Date(today + "T00:00:00Z").toLocaleDateString("en-GB", {
     weekday: "long",
@@ -681,12 +693,14 @@ export default async function DashboardPage({
             <div className="dashboard-link-row"><Link className="text-link" href="/assessments">Score entry →</Link><Link className="text-link" href="/results">Results →</Link></div>
           </div>
           <div className="dashboard-mini-grid">
-            <div className="dashboard-mini-stat"><span>Active subject setups</span><strong>{activeSetups}</strong></div>
-            <div className="dashboard-mini-stat"><span>Draft subject setups</span><strong>{draftSetups}</strong></div>
-            <div className="dashboard-mini-stat"><span>Completed student results</span><strong>{completeRows.toLocaleString("en-GH")} / {resultRows.toLocaleString("en-GH")}</strong></div>
-            <div className="dashboard-mini-stat"><span>Published classes</span><strong>{publishedClasses} / {classRows.length}</strong></div>
+            <div className="dashboard-mini-stat"><span>Active subject setups</span><strong>{activeSetups ?? "Unavailable"}</strong></div>
+            <div className="dashboard-mini-stat"><span>Draft subject setups</span><strong>{draftSetups ?? "Unavailable"}</strong></div>
+            <div className="dashboard-mini-stat"><span>Completed student results</span><strong>{academicSummaryError ? "Unavailable" : `${completeRows.toLocaleString("en-GH")} / ${resultRows.toLocaleString("en-GH")}`}</strong></div>
+            <div className="dashboard-mini-stat"><span>Published classes</span><strong>{publishedClasses === null ? "Unavailable" : `${publishedClasses} / ${classRows.length}`}</strong></div>
           </div>
-          {resultRows ? (
+          {academicSummaryError ? (
+            <p className="dashboard-muted-note">The academic results summary could not be loaded. Open the Assessments or Results module to verify it.</p>
+          ) : resultRows > 0 ? (
             <div className="dashboard-progress">
               <div className="dashboard-progress-copy"><span>Result completion</span><strong>{Math.round((completeRows / resultRows) * 100)}%</strong></div>
               <div className="dashboard-bar-track"><div className="dashboard-bar-fill" style={{ width: ((completeRows / resultRows) * 100) + "%" }} /></div>
