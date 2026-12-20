@@ -16,6 +16,7 @@ export default async function FinancePage({
   const { data: terms } = await supabase
     .from("terms")
     .select("id,name,is_current,academic_year_id,starts_on")
+    .eq("school_id", profile.school_id)
     .order("starts_on");
 
   const termId =
@@ -24,26 +25,34 @@ export default async function FinancePage({
     terms?.[0]?.id ||
     "";
 
-  const [{ data: balances }, { data: recentPayments }, { count: feeItemCount }] =
-    await Promise.all([
-      supabase
-        .from("finance_student_summary")
-        .select("student_id,net_fees,amount_paid,outstanding_balance,credit_balance")
-        .eq("term_id", termId),
-      supabase
-        .from("fee_payment_summary")
-        .select(
-          "id,student_id,first_name,middle_name,last_name,class_name,section,amount,payment_date,receipt_no,payment_method,is_reversed",
-        )
-        .eq("term_id", termId)
-        .order("payment_date", { ascending: false })
-        .limit(8),
-      supabase
-        .from("fee_items")
-        .select("id", { count: "exact", head: true })
-        .eq("term_id", termId)
-        .eq("is_active", true),
-    ]);
+  const [balancesResult, recentPaymentsResult, feeItemsResult] = await Promise.all([
+    supabase
+      .from("finance_student_summary")
+      .select("student_id,net_fees,amount_paid,outstanding_balance,credit_balance")
+      .eq("school_id", profile.school_id)
+      .eq("term_id", termId),
+    supabase
+      .from("fee_payment_summary")
+      .select(
+        "id,student_id,first_name,middle_name,last_name,class_name,section,amount,payment_date,receipt_no,payment_method,is_reversed",
+      )
+      .eq("school_id", profile.school_id)
+      .eq("term_id", termId)
+      .order("payment_date", { ascending: false })
+      .limit(8),
+    supabase
+      .from("fee_items")
+      .select("id", { count: "exact", head: true })
+      .eq("school_id", profile.school_id)
+      .eq("term_id", termId)
+      .eq("is_active", true),
+  ]);
+
+  const balances = balancesResult.data || [];
+  const recentPayments = recentPaymentsResult.data || [];
+  const feeItemCount = feeItemsResult.count || 0;
+  const balancesError = Boolean(balancesResult.error);
+  const paymentsError = Boolean(recentPaymentsResult.error);
 
   const billed = (balances || []).reduce((sum: number, r: any) => sum + Number(r.net_fees || 0), 0);
   const paid = (balances || []).reduce((sum: number, r: any) => sum + Number(r.amount_paid || 0), 0);
@@ -55,7 +64,11 @@ export default async function FinancePage({
     (sum: number, r: any) => sum + Number(r.credit_balance || 0),
     0,
   );
-  const collectionRate = billed ? Math.round((paid / billed) * 1000) / 10 : 0;
+  const collectionRate = balancesError
+    ? null
+    : billed
+      ? Math.round((paid / billed) * 1000) / 10
+      : 0;
 
   return (
     <>
@@ -87,30 +100,43 @@ export default async function FinancePage({
         <button className="button secondary compact" type="submit">View</button>
       </form>
 
+      {balancesError ? (
+        <div className="notice error">
+          Student fee balances could not be calculated. The totals are unavailable, not zero. Please refresh and try again.
+        </div>
+      ) : null}
+      {paymentsError ? (
+        <div className="notice error">Recent payment activity could not be loaded.</div>
+      ) : null}
+
       <div className="cards cards-five">
         <div className="metric-card">
           <span className="metric-kicker">Net fees billed</span>
-          <strong>{money(billed)}</strong>
-          <small>{feeItemCount || 0} active fee items</small>
+          <strong>{balancesError ? "Unavailable" : money(billed)}</strong>
+          <small>{feeItemCount} active fee items</small>
         </div>
         <div className="metric-card">
           <span className="metric-kicker">Applied to current-term fees</span>
-          <strong>{money(paid)}</strong>
-          <small>{collectionRate}% of current-term fees · excludes amounts applied to previous arrears</small>
+          <strong>{balancesError ? "Unavailable" : money(paid)}</strong>
+          <small>
+            {collectionRate === null
+              ? "Balance figures unavailable"
+              : collectionRate + "% of current-term fees · excludes amounts applied to previous arrears"}
+          </small>
         </div>
         <div className="metric-card">
           <span className="metric-kicker">Outstanding</span>
-          <strong>{money(outstanding)}</strong>
+          <strong>{balancesError ? "Unavailable" : money(outstanding)}</strong>
           <small>Unpaid student balances</small>
         </div>
         <div className="metric-card">
           <span className="metric-kicker">Credits</span>
-          <strong>{money(credits)}</strong>
+          <strong>{balancesError ? "Unavailable" : money(credits)}</strong>
           <small>Student overpayments / credit</small>
         </div>
         <div className="metric-card">
           <span className="metric-kicker">Students billed</span>
-          <strong>{balances?.length || 0}</strong>
+          <strong>{balancesError ? "—" : balances.length}</strong>
           <small>Students with configured fee structure</small>
         </div>
       </div>
@@ -165,8 +191,12 @@ export default async function FinancePage({
                   </tr>
                 );
               })}
-              {!recentPayments?.length ? (
-                <tr><td colSpan={8} className="muted">No payments recorded for this term yet.</td></tr>
+              {!recentPayments.length ? (
+                <tr>
+                  <td colSpan={8} className="muted">
+                    {paymentsError ? "Recent payments could not be loaded." : "No payments recorded for this term yet."}
+                  </td>
+                </tr>
               ) : null}
             </tbody>
           </table>
