@@ -479,6 +479,7 @@ export default async function DashboardPage({
     const validTodayPayments = todayPayments.filter((payment: any) => !payment.is_reversed);
     const todayCollection = total(validTodayPayments, "amount");
     const feedingRows = feedingRowsResult.data || [];
+    const clerkDataError = Boolean(studentsResult.error || guardiansResult.error || admissionsResult.error || recentPaymentsResult.error || todayPaymentsResult.error || feedingRowsResult.error || smsResult.error);
     const feedingPresent = feedingRows.filter((row: any) => ["present", "late"].includes(row.attendance_status)).length;
     const feedingUnpaid = feedingRows.filter((row: any) => row.payment_mark === "unpaid").length;
     const feedingExempt = feedingRows.filter((row: any) => row.payment_mark === "exempt").length;
@@ -498,6 +499,7 @@ export default async function DashboardPage({
           </div>
         </section>
         {params.denied ? <div className="notice">That area is not available to your account.</div> : null}
+        {clerkDataError ? <div className="notice error">Some operational figures could not be loaded. Please verify them in the relevant register.</div> : null}
         <div className="cards dashboard-kpis">
           <div className="metric-card"><span className="metric-kicker">Active students</span><strong>{studentsResult.count ?? 0}</strong><small>Current student records</small></div>
           <div className="metric-card"><span className="metric-kicker">Parents / guardians</span><strong>{guardiansResult.count ?? 0}</strong><small>Guardian directory</small></div>
@@ -608,7 +610,9 @@ export default async function DashboardPage({
             {school?.name || "Al-Khalidiya Technical Islamic School"}
             {school?.city ? " · " + school.city : ""}
             {school?.region ? ", " + school.region : ""}
+            {school?.address ? " · " + school.address : ""}
             {school?.phone ? " · " + school.phone : ""}
+            {school?.email ? " · " + school.email : ""}
           </p>
           <div className="dashboard-period-note">
             {selectedTerm?.name || "Academic term"}: {dateLabel(selectedTerm?.starts_on)} – {dateLabel(selectedTerm?.ends_on)}
@@ -630,7 +634,7 @@ export default async function DashboardPage({
 
       <div className="cards dashboard-kpis">
         <div className="metric-card"><span className="metric-kicker">Active students</span><strong>{studentsResult.count ?? "—"}</strong><small>Enrolled learners in the school</small></div>
-        <div className="metric-card"><span className="metric-kicker">Active staff</span><strong>{staffResult.count ?? "—"}</strong><small>Teaching and non-teaching staff only</small></div>
+        <div className="metric-card"><span className="metric-kicker">Active staff</span><strong>{staffResult.count ?? "—"}</strong><small>Active teaching and non-teaching staff profiles</small></div>
         <div className="metric-card"><span className="metric-kicker">Active classes</span><strong>{classesResult.error ? "—" : classRows.length}</strong><small>Class and section records</small></div>
         <div className="metric-card"><span className="metric-kicker">Parents / guardians</span><strong>{guardiansResult.count ?? "—"}</strong><small>Guardian directory records</small></div>
         <div className="metric-card"><span className="metric-kicker">Open admissions</span><strong>{admissionsResult.count ?? "—"}</strong><small>Registered, under review or admitted</small></div>
@@ -666,7 +670,7 @@ export default async function DashboardPage({
         <section className="panel-section dashboard-panel">
           <div className="section-heading">
             <div><div className="eyebrow">Academic records</div><h2>Assessments & results</h2></div>
-            <Link className="text-link" href="/results">Review results →</Link>
+            <div className="dashboard-link-row"><Link className="text-link" href="/assessments">Score entry →</Link><Link className="text-link" href="/results">Results →</Link></div>
           </div>
           <div className="dashboard-mini-grid">
             <div className="dashboard-mini-stat"><span>Active subject setups</span><strong>{activeSetups}</strong></div>
@@ -725,7 +729,7 @@ export default async function DashboardPage({
         <section className="panel-section dashboard-panel">
           <div className="section-heading">
             <div><div className="eyebrow">Staff & feeding operations</div><h2>Daily operations</h2></div>
-            <Link className="text-link" href="/feeding">Feeding records →</Link>
+            <div className="dashboard-link-row"><Link className="text-link" href="/payroll/attendance">Staff device attendance →</Link><Link className="text-link" href="/feeding">Feeding records →</Link></div>
           </div>
           <div className="dashboard-mini-grid">
             <div className="dashboard-mini-stat"><span>Staff device records today</span><strong>{staffAttendanceRows.length || "—"}</strong></div>
