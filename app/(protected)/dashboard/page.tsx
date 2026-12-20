@@ -53,12 +53,13 @@ function total(rows: any[], key: string) {
   return (rows || []).reduce((sum, row) => sum + Number(row[key] || 0), 0);
 }
 
-async function loadFinanceOverview(supabase: any, schoolId: string, termId: string) {
+async function loadFinanceOverview(supabase: any, schoolId: string, termId: string, today: string) {
   const [
     balancesResult,
     arrearsResult,
     feeItemsResult,
     paymentsResult,
+    todayPaymentsResult,
     payrollResult,
     feedingResult,
   ] = await Promise.all([
@@ -86,6 +87,11 @@ async function loadFinanceOverview(supabase: any, schoolId: string, termId: stri
       .order("payment_date", { ascending: false })
       .limit(6),
     supabase
+      .from("fee_payment_summary")
+      .select("id,amount,is_reversed")
+      .eq("school_id", schoolId)
+      .eq("payment_date", today),
+    supabase
       .from("payroll_run_summary")
       .select("id,run_no,payroll_month,status,staff_count,net_total,pay_date")
       .order("payroll_month", { ascending: false })
@@ -106,6 +112,8 @@ async function loadFinanceOverview(supabase: any, schoolId: string, termId: stri
     arrearsError: Boolean(arrearsResult.error),
     feeItemCount: feeItemsResult.count || 0,
     recentPayments: paymentsResult.data || [],
+    todayPayments: todayPaymentsResult.data || [],
+    todayPaymentsError: Boolean(todayPaymentsResult.error),
     latestPayroll: payrollResult.data?.[0] || null,
     feedingEntries: feedingResult.data || [],
     hasError: Boolean(
@@ -113,6 +121,7 @@ async function loadFinanceOverview(supabase: any, schoolId: string, termId: stri
       arrearsResult.error ||
       feeItemsResult.error ||
       paymentsResult.error ||
+      todayPaymentsResult.error ||
       payrollResult.error ||
       feedingResult.error
     ),
@@ -127,6 +136,12 @@ function financeTotals(data: Awaited<ReturnType<typeof loadFinanceOverview>>) {
     credits: total(data.balances, "credit_balance"),
     arrears: total(data.arrears, "remaining_arrears"),
     studentsWithArrears: data.arrears.length,
+    todayCollection: data.todayPaymentsError
+      ? null
+      : total(data.todayPayments.filter((row: any) => !row.is_reversed), "amount"),
+    todayPaymentCount: data.todayPaymentsError
+      ? null
+      : data.todayPayments.filter((row: any) => !row.is_reversed).length,
     feedingPaid: data.feedingEntries
       .filter((row: any) => row.entry_type === "payment")
       .reduce((sum: number, row: any) => sum + Number(row.amount || 0), 0),
@@ -383,7 +398,7 @@ export default async function DashboardPage({
   }
 
   if (profile.role === "accountant") {
-    const finance = await loadFinanceOverview(supabase, profile.school_id, termId);
+    const finance = await loadFinanceOverview(supabase, profile.school_id, termId, today);
     const totals = financeTotals(finance);
     const recentSmsResult = await supabase
       .from("sms_message_batches")
@@ -417,6 +432,7 @@ export default async function DashboardPage({
         <div className="cards dashboard-kpis">
           <div className="metric-card"><span className="metric-kicker">Net fees billed</span><strong>{finance.balancesError ? "Unavailable" : money(totals.billed)}</strong><small>{finance.feeItemCount} active fee items · {finance.balancesError ? "student count unavailable" : finance.balances.length + " students billed"}</small></div>
           <div className="metric-card"><span className="metric-kicker">Term fee collections</span><strong>{finance.balancesError ? "Unavailable" : money(totals.paid)}</strong><small>{collectionRate === null ? "Balance figures unavailable" : collectionRate + "% of current-term fees"}</small></div>
+          <div className="metric-card"><span className="metric-kicker">Fees collected today</span><strong>{finance.todayPaymentsError ? "Unavailable" : money(totals.todayCollection)}</strong><small>{finance.todayPaymentsError ? "Daily collection figure unavailable" : (totals.todayPaymentCount + (totals.todayPaymentCount === 1 ? " payment" : " payments") + " · all terms · excludes reversals")}</small></div>
           <div className="metric-card"><span className="metric-kicker">Current-term outstanding</span><strong>{finance.balancesError ? "Unavailable" : money(totals.outstanding)}</strong><small>Unpaid balances for the selected term</small></div>
           <div className="metric-card"><span className="metric-kicker">Historical arrears</span><strong>{finance.arrearsError ? "Unavailable" : money(totals.arrears)}</strong><small>{finance.arrearsError ? "Arrears figures unavailable" : totals.studentsWithArrears + " students with remaining arrears"}</small></div>
           <div className="metric-card"><span className="metric-kicker">Feeding payments</span><strong>{money(totals.feedingPaid)}</strong><small>{money(totals.feedingCharges)} in feeding charges</small></div>
@@ -537,7 +553,7 @@ export default async function DashboardPage({
     );
   }
 
-  const finance = await loadFinanceOverview(supabase, profile.school_id, termId);
+  const finance = await loadFinanceOverview(supabase, profile.school_id, termId, today);
   const financeSummary = financeTotals(finance);
 
   const [
@@ -658,6 +674,7 @@ export default async function DashboardPage({
         <div className="metric-card"><span className="metric-kicker">Active classes</span><strong>{classesResult.error ? "—" : classRows.length}</strong><small>Class and section records</small></div>
         <div className="metric-card"><span className="metric-kicker">Parents / guardians</span><strong>{guardiansResult.count ?? "—"}</strong><small>Guardian directory records</small></div>
         <div className="metric-card"><span className="metric-kicker">Open admissions</span><strong>{admissionsResult.count ?? "—"}</strong><small>Registered, under review or admitted</small></div>
+        <div className="metric-card"><span className="metric-kicker">Fees collected today</span><strong>{finance.todayPaymentsError ? "Unavailable" : money(financeSummary.todayCollection)}</strong><small>{finance.todayPaymentsError ? "Daily collection figure unavailable" : (financeSummary.todayPaymentCount + (financeSummary.todayPaymentCount === 1 ? " payment" : " payments") + " · all terms · excludes reversals")}</small></div>
         <div className="metric-card"><span className="metric-kicker">Present today</span><strong>{todayMarked ? todayPresent : "—"}</strong><small>{todayMarked ? todayRate + "% attendance · " + todayAbsent + " absent" : "No registers recorded today"}</small></div>
       </div>
 
