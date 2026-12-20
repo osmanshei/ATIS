@@ -391,11 +391,9 @@ export default async function DashboardPage({
       .eq("school_id", profile.school_id)
       .order("created_at", { ascending: false })
       .limit(4);
-    const collectionRate = finance.balanceError
-      ? null
-      : totals.billed
-        ? Math.round((totals.paid / totals.billed) * 1000) / 10
-        : 0;
+    const collectionRate = totals.billed
+      ? Math.round((totals.paid / totals.billed) * 1000) / 10
+      : 0;
 
     return (
       <>
