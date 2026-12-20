@@ -722,16 +722,20 @@ export default async function DashboardPage({
             <Link className="text-link" href={"/finance/balances?term=" + termId}>Review balances →</Link>
           </div>
           <div className="dashboard-mini-grid">
-            <div className="dashboard-mini-stat"><span>Net fees billed</span><strong>{money(financeSummary.billed)}</strong></div>
-            <div className="dashboard-mini-stat"><span>Current-term collections</span><strong>{money(financeSummary.paid)}</strong></div>
-            <div className="dashboard-mini-stat"><span>Current-term outstanding</span><strong>{money(financeSummary.outstanding)}</strong></div>
-            <div className="dashboard-mini-stat"><span>Historical arrears</span><strong>{money(financeSummary.arrears)}</strong></div>
+            <div className="dashboard-mini-stat"><span>Net fees billed</span><strong>{finance.balancesError ? "Unavailable" : money(financeSummary.billed)}</strong></div>
+            <div className="dashboard-mini-stat"><span>Current-term collections</span><strong>{finance.balancesError ? "Unavailable" : money(financeSummary.paid)}</strong></div>
+            <div className="dashboard-mini-stat"><span>Current-term outstanding</span><strong>{finance.balancesError ? "Unavailable" : money(financeSummary.outstanding)}</strong></div>
+            <div className="dashboard-mini-stat"><span>Historical arrears</span><strong>{finance.arrearsError ? "Unavailable" : money(financeSummary.arrears)}</strong></div>
           </div>
           <div className="dashboard-finance-footer">
-            <span>{finance.feeItemCount} active fee items · {finance.balances.length} students billed</span>
-            <strong>Combined outstanding: {money(financeSummary.outstanding + financeSummary.arrears)}</strong>
+            <span>{finance.feeItemCount} active fee items · {finance.balancesError ? "student count unavailable" : finance.balances.length + " students billed"}</span>
+            <strong>Combined outstanding: {finance.balancesError || finance.arrearsError ? "Unavailable" : money(financeSummary.outstanding + financeSummary.arrears)}</strong>
           </div>
-          <p className="dashboard-muted-note">Current-term fees and imported historical arrears are reported separately so that old balances are not confused with this term’s charges.</p>
+          <p className="dashboard-muted-note">
+            {finance.balancesError || finance.arrearsError
+              ? "One or more fee balance summaries could not be loaded. The affected totals are unavailable rather than zero."
+              : "Current-term fees and imported historical arrears are reported separately so that old balances are not confused with this term’s charges."}
+          </p>
         </section>
 
         <section className="panel-section dashboard-panel">
