@@ -549,8 +549,8 @@ export default async function DashboardPage({
     supabase.from("student_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("status", "active"),
     supabase.from("staff_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("status", "active"),
     supabase.from("class_summary").select("id,school_id,class_name,section,total_strength,grade_level,is_active").eq("school_id", profile.school_id).eq("is_active", true).order("grade_level", { ascending: true }).order("class_name"),
-    supabase.from("guardian_role_directory").select("id", { count: "exact", head: true }),
-    supabase.from("admission_role_directory").select("id", { count: "exact", head: true }).in("status", ["registered", "under_review", "admitted"]),
+    supabase.from("guardian_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id),
+    supabase.from("admission_role_directory").select("id", { count: "exact", head: true }).eq("school_id", profile.school_id).in("status", ["registered", "under_review", "admitted"]),
     supabase.from("attendance_session_summary").select("id,school_id,class_id,class_name,section,total_count,present_count,late_count,absent_count,attendance_percentage,is_locked").eq("school_id", profile.school_id).eq("attendance_date", today).order("class_name"),
     supabase.from("attendance_session_summary").select("id,school_id,total_count,present_count,late_count,absent_count").eq("school_id", profile.school_id).eq("term_id", termId),
     supabase.from("assessment_setups").select("id,school_id,status").eq("school_id", profile.school_id).eq("term_id", termId),
@@ -558,7 +558,7 @@ export default async function DashboardPage({
     supabase.from("student_subject_results").select("setup_id,school_id", { count: "exact", head: true }).eq("school_id", profile.school_id).eq("term_id", termId).eq("result_complete", true),
     supabase.from("result_publications").select("id,school_id,class_id,status").eq("school_id", profile.school_id).eq("term_id", termId),
     supabase.from("staff_attendance").select("id,school_id,status,early").eq("school_id", profile.school_id).eq("attendance_date", today),
-    supabase.from("sms_message_batches").select("id,category,sender_id,status,recipient_count,created_at").order("created_at", { ascending: false }).limit(4),
+    supabase.from("sms_message_batches").select("id,school_id,category,sender_id,status,recipient_count,created_at").eq("school_id", profile.school_id).order("created_at", { ascending: false }).limit(4),
     supabase.from("audit_logs").select("id,school_id,action,entity_type,created_at").eq("school_id", profile.school_id).order("created_at", { ascending: false }).limit(7),
   ]);
 
