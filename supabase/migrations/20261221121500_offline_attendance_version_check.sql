@@ -123,8 +123,7 @@ begin
   where s.school_id = v_school
     and s.class_id = p_class_id
     and s.attendance_date = p_attendance_date
-    and s.mode = 'daily'
-  ;
+    and s.mode = 'daily';
 
   if p_expected_updated_at is null then
     if v_session_id is not null then
