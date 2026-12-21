@@ -1,15 +1,34 @@
--- Offline attendance optimistic concurrency guard.
+-- Offline attendance optimistic concurrency and idempotency guards.
 -- The wrapper serialises ATIS online and offline attendance writes for a class/date
 -- and rejects a stale downloaded register instead of overwriting newer records.
 
 begin;
 
-create or replace function public.save_daily_attendance_versioned(
+-- A durable idempotency record lets the same offline operation be retried safely
+-- when the server saved it but the device did not receive the response.
+create table if not exists public.offline_sync_operations (
+  operation_id uuid primary key,
+  school_id uuid not null references public.schools(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  module text not null check (module = 'attendance'),
+  operation text not null check (operation = 'save_daily_attendance'),
+  result jsonb not null,
+  created_at timestamptz not null default pg_catalog.now()
+);
+
+alter table public.offline_sync_operations enable row level security;
+revoke all on table public.offline_sync_operations from PUBLIC, anon, authenticated;
+
+drop function if exists public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz,uuid);
+drop function if exists public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz);
+
+create function public.save_daily_attendance_versioned(
   p_class_id uuid,
   p_attendance_date date,
   p_records jsonb,
   p_notes text default null,
-  p_expected_updated_at timestamptz default null
+  p_expected_updated_at timestamptz default null,
+  p_operation_id uuid default null
 )
 returns jsonb
 language plpgsql
@@ -21,6 +40,10 @@ declare
   v_session_id uuid;
   v_current_updated_at timestamptz;
   v_saved_updated_at timestamptz;
+  v_existing_school uuid;
+  v_existing_user uuid;
+  v_existing_result jsonb;
+  v_result jsonb;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
@@ -36,6 +59,21 @@ begin
     raise exception 'Attendance date is required';
   end if;
 
+  -- Return the stored result if this exact offline operation was already committed.
+  if p_operation_id is not null then
+    select o.school_id, o.user_id, o.result
+    into v_existing_school, v_existing_user, v_existing_result
+    from public.offline_sync_operations o
+    where o.operation_id = p_operation_id;
+
+    if found then
+      if v_existing_school = v_school and v_existing_user = auth.uid() then
+        return v_existing_result;
+      end if;
+      raise exception 'This offline operation identifier has already been used';
+    end if;
+  end if;
+
   -- All ATIS attendance saves for this school/class/date use the same lock.
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
@@ -44,6 +82,21 @@ begin
       0
     )
   );
+
+  -- Recheck after acquiring the class/date lock to handle concurrent retries.
+  if p_operation_id is not null then
+    select o.school_id, o.user_id, o.result
+    into v_existing_school, v_existing_user, v_existing_result
+    from public.offline_sync_operations o
+    where o.operation_id = p_operation_id;
+
+    if found then
+      if v_existing_school = v_school and v_existing_user = auth.uid() then
+        return v_existing_result;
+      end if;
+      raise exception 'This offline operation identifier has already been used';
+    end if;
+  end if;
 
   select s.id, s.updated_at
   into v_session_id, v_current_updated_at
@@ -76,14 +129,26 @@ begin
   from public.attendance_sessions s
   where s.id = v_session_id;
 
-  return pg_catalog.jsonb_build_object(
+  v_result := pg_catalog.jsonb_build_object(
     'session_id', v_session_id,
     'updated_at', v_saved_updated_at
   );
+
+  if p_operation_id is not null then
+    insert into public.offline_sync_operations (
+      operation_id, school_id, user_id, module, operation, result
+    )
+    values (
+      p_operation_id, v_school, auth.uid(), 'attendance',
+      'save_daily_attendance', v_result
+    );
+  end if;
+
+  return v_result;
 end;
 $$;
 
-revoke all on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz) from PUBLIC, anon;
-grant execute on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz) to authenticated;
+revoke all on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz,uuid) from PUBLIC, anon;
+grant execute on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz,uuid) to authenticated;
 
 commit;

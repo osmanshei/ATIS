@@ -111,6 +111,7 @@ export async function POST(request: Request) {
     p_records: records,
     p_notes: notes,
     p_expected_updated_at: expectedUpdatedAt,
+    p_operation_id: operationId,
   });
 
   if (error) {
