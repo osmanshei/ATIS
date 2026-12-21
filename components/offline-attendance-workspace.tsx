@@ -139,7 +139,16 @@ export function OfflineAttendanceWorkspace() {
     if (!lease) return;
     const handleOnline = () => {
       void syncOfflineQueue(lease.userId, lease.schoolId)
-        .then((result) => {
+        .then(async (result) => {
+          if (register) {
+            const cacheKey = "attendance:" + register.classId + ":" + register.attendanceDate;
+            const refreshed = await readScopedOfflineData<CachedRegister>(
+              lease.userId,
+              lease.schoolId,
+              cacheKey,
+            );
+            if (refreshed) setRegister(refreshed);
+          }
           if (result.conflicts > 0) {
             setNotice(result.conflicts + " register(s) need review.");
           } else if (result.synced > 0) {
@@ -151,7 +160,7 @@ export function OfflineAttendanceWorkspace() {
     if (navigator.onLine) handleOnline();
     window.addEventListener("online", handleOnline);
     return () => window.removeEventListener("online", handleOnline);
-  }, [lease]);
+  }, [lease, register?.classId, register?.attendanceDate]);
 
   const counts = useMemo(() => {
     const out: Record<AttendanceStatus, number> = {
@@ -176,6 +185,15 @@ export function OfflineAttendanceWorkspace() {
     if (!lease || !navigator.onLine) return;
     try {
       const result = await syncOfflineQueue(lease.userId, lease.schoolId);
+      if (register) {
+        const cacheKey = "attendance:" + register.classId + ":" + register.attendanceDate;
+        const refreshed = await readScopedOfflineData<CachedRegister>(
+          lease.userId,
+          lease.schoolId,
+          cacheKey,
+        );
+        if (refreshed) setRegister(refreshed);
+      }
       if (result.conflicts > 0) {
         setNotice(result.conflicts + " register(s) need review. The original entries remain saved on this device.");
       } else if (result.synced > 0) {

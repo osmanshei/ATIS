@@ -338,7 +338,7 @@ export async function replaceOfflineOperationPayload<T>(
   const store = transaction.objectStore("outbox");
   const row = await requestResult(store.get(operationId) as IDBRequest<QueueRow | undefined>);
 
-  if (!row || row.scope !== scope) {
+  if (!row || row.scope !== scope || row.status === "syncing") {
     await done;
     return false;
   }

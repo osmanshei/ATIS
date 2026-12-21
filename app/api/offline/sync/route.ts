@@ -105,7 +105,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Your account is not authorised to synchronise attendance." }, { status: 403 });
   }
 
-  const { data: sessionIdResult, error } = await supabase.rpc("save_daily_attendance_versioned", {
+  const { data: savedResult, error } = await supabase.rpc("save_daily_attendance_versioned", {
     p_class_id: classId,
     p_attendance_date: attendanceDate,
     p_records: records,
@@ -114,19 +114,20 @@ export async function POST(request: Request) {
   });
 
   if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 409 });
+    const functionNotInstalled = error.code === "PGRST202" || error.code === "42883";
+    return NextResponse.json(
+      { ok: false, error: functionNotInstalled ? "The attendance sync database update is not installed yet. Your entries remain saved on this device." : error.message },
+      { status: functionNotInstalled ? 503 : 409 },
+    );
   }
 
-  const { data: savedSession, error: savedSessionError } = await supabase
-    .from("attendance_sessions")
-    .select("updated_at")
-    .eq("id", sessionIdResult)
-    .single();
+  const updatedAt =
+    typeof savedResult?.updated_at === "string" ? savedResult.updated_at : null;
 
-  if (savedSessionError || !savedSession?.updated_at) {
+  if (!updatedAt || !Number.isFinite(Date.parse(updatedAt))) {
     return NextResponse.json({
       ok: false,
-      error: "Attendance was accepted, but the updated register version could not be confirmed. Reopen the register online before making further changes.",
+      error: "The server could not confirm the saved register version. Reopen the register online before making further changes.",
     }, { status: 409 });
   }
 
@@ -137,6 +138,6 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     operationId,
-    updatedAt: savedSession.updated_at,
+    updatedAt,
   });
 }

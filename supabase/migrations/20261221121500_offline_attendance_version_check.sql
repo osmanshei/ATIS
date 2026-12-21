@@ -11,7 +11,7 @@ create or replace function public.save_daily_attendance_versioned(
   p_notes text default null,
   p_expected_updated_at timestamptz default null
 )
-returns uuid
+returns jsonb
 language plpgsql
 security definer
 set search_path = public
@@ -20,6 +20,7 @@ declare
   v_school uuid;
   v_session_id uuid;
   v_current_updated_at timestamptz;
+  v_saved_updated_at timestamptz;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
@@ -63,11 +64,21 @@ begin
     end if;
   end if;
 
-  return public.save_daily_attendance(
+  v_session_id := public.save_daily_attendance(
     p_class_id,
     p_attendance_date,
     p_records,
     p_notes
+  );
+
+  select s.updated_at
+  into v_saved_updated_at
+  from public.attendance_sessions s
+  where s.id = v_session_id;
+
+  return jsonb_build_object(
+    'session_id', v_session_id,
+    'updated_at', v_saved_updated_at
   );
 end;
 $$;

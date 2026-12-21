@@ -2,6 +2,7 @@ import {
   listOfflineOperations,
   readScopedOfflineData,
   removeOfflineOperation,
+  replaceOfflineOperationPayload,
   saveScopedOfflineData,
   updateOfflineOperation,
 } from "@/lib/offline/store";
@@ -54,6 +55,41 @@ async function runOfflineSync(
       continue;
     }
 
+    let payload = operation.payload as {
+      classId?: string;
+      attendanceDate?: string;
+      expectedUpdatedAt?: string | null;
+      records?: unknown[];
+      notes?: string | null;
+    };
+
+    if (payload.classId && payload.attendanceDate) {
+      const cacheKey = "attendance:" + payload.classId + ":" + payload.attendanceDate;
+      const cached = await readScopedOfflineData<Record<string, unknown>>(
+        userId,
+        schoolId,
+        cacheKey,
+      );
+
+      if (cached && cached.pendingOperationId === operation.id) {
+        const latestVersion =
+          typeof cached.expectedUpdatedAt === "string"
+            ? cached.expectedUpdatedAt
+            : null;
+
+        if ((payload.expectedUpdatedAt || null) !== latestVersion) {
+          const nextPayload = { ...payload, expectedUpdatedAt: latestVersion };
+          const replaced = await replaceOfflineOperationPayload(
+            userId,
+            schoolId,
+            operation.id,
+            nextPayload,
+          );
+          if (replaced) payload = nextPayload;
+        }
+      }
+    }
+
     await updateOfflineOperation(
       userId,
       schoolId,
@@ -72,18 +108,27 @@ async function runOfflineSync(
           operationId: operation.id,
           module: operation.module,
           operation: operation.operation,
-          payload: operation.payload,
+          payload,
         }),
       });
       const body = await response.json().catch(() => ({}));
 
       if (response.ok && body?.ok === true) {
-        const payload = operation.payload as {
-          classId?: string;
-          attendanceDate?: string;
-        };
+        const updatedAt =
+          typeof body.updatedAt === "string" ? body.updatedAt : "";
+        if (!updatedAt || !Number.isFinite(Date.parse(updatedAt))) {
+          await updateOfflineOperation(
+            userId,
+            schoolId,
+            operation.id,
+            "conflict",
+            "The server saved the register but did not return its new version. Reopen the register online before making further changes.",
+          );
+          result.conflicts += 1;
+          continue;
+        }
 
-        if (payload.classId && payload.attendanceDate && typeof body.updatedAt === "string") {
+        if (payload.classId && payload.attendanceDate) {
           const cacheKey = "attendance:" + payload.classId + ":" + payload.attendanceDate;
           const cached = await readScopedOfflineData<Record<string, unknown>>(
             userId,
@@ -94,7 +139,7 @@ async function runOfflineSync(
           if (cached) {
             const nextCached = {
               ...cached,
-              expectedUpdatedAt: body.updatedAt,
+              expectedUpdatedAt: updatedAt,
               pendingOperationId:
                 cached.pendingOperationId === operation.id
                   ? undefined
