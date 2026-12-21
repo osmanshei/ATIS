@@ -35,6 +35,7 @@ type CachedRegister = {
   students: StudentRow[];
   initialRecords: InitialRecord[];
   initialNotes: string;
+  expectedUpdatedAt: string | null;
   locked: boolean;
   cachedAt: string;
   pendingOperationId?: string;
@@ -67,7 +68,7 @@ export function OfflineAttendanceWorkspace() {
       try {
         const currentLease = await getActiveOfflineLease();
         if (!currentLease) {
-          throw new Error("Offline access has expired or has not been prepared. Reconnect to ATIS and open the offline register while online.");
+          throw new Error("Offline access has expired or has not been prepared. Reconnect to ATIS and open the class register while online.");
         }
 
         const params = new URLSearchParams(window.location.search);
@@ -137,13 +138,15 @@ export function OfflineAttendanceWorkspace() {
   useEffect(() => {
     if (!lease) return;
     const handleOnline = () => {
-      void syncOfflineQueue(lease.userId, lease.schoolId).then((result) => {
-        if (result.conflicts > 0) {
-          setNotice(result.conflicts + " register(s) need review.");
-        } else if (result.synced > 0) {
-          setNotice(result.synced + " offline register(s) synchronised.");
-        }
-      });
+      void syncOfflineQueue(lease.userId, lease.schoolId)
+        .then((result) => {
+          if (result.conflicts > 0) {
+            setNotice(result.conflicts + " register(s) need review.");
+          } else if (result.synced > 0) {
+            setNotice(result.synced + " offline register(s) synchronised.");
+          }
+        })
+        .catch(() => setNotice("The saved register is waiting for a stable connection."));
     };
     if (navigator.onLine) handleOnline();
     window.addEventListener("online", handleOnline);
@@ -171,15 +174,19 @@ export function OfflineAttendanceWorkspace() {
 
   async function syncNow() {
     if (!lease || !navigator.onLine) return;
-    const result = await syncOfflineQueue(lease.userId, lease.schoolId);
-    if (result.conflicts > 0) {
-      setNotice(result.conflicts + " register(s) need review. The original entries remain saved on this device.");
-    } else if (result.synced > 0) {
-      setNotice(result.synced + " register(s) synchronised successfully.");
-    } else if (result.pending > 0) {
-      setNotice("Some entries are still waiting for a stable connection or a fresh sign-in.");
-    } else {
-      setNotice("There are no pending attendance entries to synchronise.");
+    try {
+      const result = await syncOfflineQueue(lease.userId, lease.schoolId);
+      if (result.conflicts > 0) {
+        setNotice(result.conflicts + " register(s) need review. The original entries remain saved on this device.");
+      } else if (result.synced > 0) {
+        setNotice(result.synced + " register(s) synchronised successfully.");
+      } else if (result.pending > 0) {
+        setNotice("Some entries are still waiting for a stable connection or a fresh sign-in.");
+      } else {
+        setNotice("There are no pending attendance entries to synchronise.");
+      }
+    } catch {
+      setNotice("The saved register is waiting for a stable connection.");
     }
   }
 
@@ -193,7 +200,11 @@ export function OfflineAttendanceWorkspace() {
 
     try {
       const currentLease = await getActiveOfflineLease();
-      if (!currentLease || currentLease.userId !== lease.userId) {
+      if (
+        !currentLease ||
+        currentLease.userId !== lease.userId ||
+        currentLease.schoolId !== lease.schoolId
+      ) {
         throw new Error("Offline access has expired. Reconnect and sign in to ATIS before saving.");
       }
 
@@ -205,6 +216,7 @@ export function OfflineAttendanceWorkspace() {
       const payload = {
         classId: register.classId,
         attendanceDate: register.attendanceDate,
+        expectedUpdatedAt: register.expectedUpdatedAt,
         records,
         notes,
       };
@@ -256,16 +268,14 @@ export function OfflineAttendanceWorkspace() {
         const result = await syncOfflineQueue(lease.userId, lease.schoolId);
         const remaining = await listOfflineOperations(lease.userId, lease.schoolId);
         const stillQueued = remaining.some((item) => item.id === operationId);
+        const refreshedRegister = await readScopedOfflineData<CachedRegister>(
+          lease.userId,
+          lease.schoolId,
+          cacheKey,
+        );
 
-        if (!stillQueued) {
-          const completedRegister = { ...updatedRegister, pendingOperationId: undefined };
-          await saveScopedOfflineData(
-            lease.userId,
-            lease.schoolId,
-            cacheKey,
-            completedRegister,
-          );
-          setRegister(completedRegister);
+        if (!stillQueued && refreshedRegister) {
+          setRegister(refreshedRegister);
         }
 
         if (result.conflicts > 0) {
@@ -348,14 +358,14 @@ export function OfflineAttendanceWorkspace() {
 
         <div className="attendance-list">
           {register.students.map((student, index) => {
-            const fullName = [student.first_name, student.middle_name, student.last_name].filter(Boolean).join(" ");
+            const fullStudentName = [student.first_name, student.middle_name, student.last_name].filter(Boolean).join(" ");
             const current = statuses[student.id] || "present";
             return (
               <article className="attendance-row" key={student.id}>
                 <div className="attendance-student">
                   <span className="attendance-number">{index + 1}</span>
                   <div>
-                    <strong>{fullName}</strong>
+                    <strong>{fullStudentName}</strong>
                     <small>{student.admission_number || "No admission number"}</small>
                   </div>
                 </div>

@@ -39,6 +39,7 @@ export function AttendanceRegister({
   schoolId,
   fullName,
   role,
+  expectedUpdatedAt,
   students,
   initialRecords,
   initialNotes,
@@ -51,6 +52,7 @@ export function AttendanceRegister({
   schoolId: string;
   fullName: string;
   role: string;
+  expectedUpdatedAt: string | null;
   students: StudentRow[];
   initialRecords: InitialRecord[];
   initialNotes: string;
@@ -83,6 +85,7 @@ export function AttendanceRegister({
         students,
         initialRecords,
         initialNotes,
+        expectedUpdatedAt,
         locked,
         cachedAt: new Date().toISOString(),
       });
@@ -103,7 +106,7 @@ export function AttendanceRegister({
     return () => {
       active = false;
     };
-  }, [userId, schoolId, fullName, role, classId, attendanceDate, className, students, initialRecords, initialNotes, locked]);
+  }, [userId, schoolId, fullName, role, classId, attendanceDate, className, students, initialRecords, initialNotes, expectedUpdatedAt, locked]);
 
   const counts = useMemo(() => {
     const out: Record<AttendanceStatus, number> = {
@@ -142,6 +145,7 @@ export function AttendanceRegister({
     <form action={saveAttendanceAction}>
       <input type="hidden" name="class_id" value={classId} />
       <input type="hidden" name="attendance_date" value={attendanceDate} />
+      <input type="hidden" name="expected_updated_at" value={expectedUpdatedAt || ""} />
       <input type="hidden" name="records_json" value={JSON.stringify(records)} />
 
       <div className="attendance-toolbar">

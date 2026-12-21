@@ -33,6 +33,10 @@ export async function POST(request: Request) {
   const payload = body?.payload;
   const classId = String(payload?.classId || "");
   const attendanceDate = String(payload?.attendanceDate || "");
+  const expectedUpdatedAt =
+    payload?.expectedUpdatedAt == null || payload.expectedUpdatedAt === ""
+      ? null
+      : String(payload.expectedUpdatedAt);
   const notes = payload?.notes == null ? null : String(payload.notes);
   const records = payload?.records;
 
@@ -42,7 +46,8 @@ export async function POST(request: Request) {
     !Array.isArray(records) ||
     records.length < 1 ||
     records.length > 1000 ||
-    (notes !== null && notes.length > 2000)
+    (notes !== null && notes.length > 2000) ||
+    (expectedUpdatedAt !== null && !Number.isFinite(Date.parse(expectedUpdatedAt)))
   ) {
     return NextResponse.json({ ok: false, error: "The attendance register is incomplete or invalid." }, { status: 400 });
   }
@@ -100,20 +105,38 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Your account is not authorised to synchronise attendance." }, { status: 403 });
   }
 
-  const { error } = await supabase.rpc("save_daily_attendance", {
+  const { data: sessionIdResult, error } = await supabase.rpc("save_daily_attendance_versioned", {
     p_class_id: classId,
     p_attendance_date: attendanceDate,
     p_records: records,
     p_notes: notes,
+    p_expected_updated_at: expectedUpdatedAt,
   });
 
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 409 });
   }
 
+  const { data: savedSession, error: savedSessionError } = await supabase
+    .from("attendance_sessions")
+    .select("updated_at")
+    .eq("id", sessionIdResult)
+    .single();
+
+  if (savedSessionError || !savedSession?.updated_at) {
+    return NextResponse.json({
+      ok: false,
+      error: "Attendance was accepted, but the updated register version could not be confirmed. Reopen the register online before making further changes.",
+    }, { status: 409 });
+  }
+
   revalidatePath("/attendance");
   revalidatePath("/attendance/reports");
   revalidatePath("/dashboard");
 
-  return NextResponse.json({ ok: true, operationId });
+  return NextResponse.json({
+    ok: true,
+    operationId,
+    updatedAt: savedSession.updated_at,
+  });
 }

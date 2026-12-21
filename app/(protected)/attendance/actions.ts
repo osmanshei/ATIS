@@ -13,6 +13,7 @@ export async function saveAttendanceAction(formData: FormData) {
 
   const classId = value(formData, "class_id");
   const attendanceDate = value(formData, "attendance_date");
+  const expectedUpdatedAt = value(formData, "expected_updated_at") || null;
   const notes = value(formData, "notes");
   const raw = value(formData, "records_json");
 
@@ -21,20 +22,21 @@ export async function saveAttendanceAction(formData: FormData) {
     records = JSON.parse(raw);
   } catch {
     redirect(
-      `/attendance/register?class=${encodeURIComponent(classId)}&date=${encodeURIComponent(attendanceDate)}&error=Invalid+attendance+payload.`,
+      "/attendance/register?class=" + encodeURIComponent(classId) + "&date=" + encodeURIComponent(attendanceDate) + "&error=Invalid+attendance+payload.",
     );
   }
 
-  const { error } = await supabase.rpc("save_daily_attendance", {
+  const { error } = await supabase.rpc("save_daily_attendance_versioned", {
     p_class_id: classId,
     p_attendance_date: attendanceDate,
     p_records: records,
     p_notes: notes || null,
+    p_expected_updated_at: expectedUpdatedAt,
   });
 
   if (error) {
     redirect(
-      `/attendance/register?class=${encodeURIComponent(classId)}&date=${encodeURIComponent(attendanceDate)}&error=${encodeURIComponent(error.message)}`,
+      "/attendance/register?class=" + encodeURIComponent(classId) + "&date=" + encodeURIComponent(attendanceDate) + "&error=" + encodeURIComponent(error.message),
     );
   }
 
@@ -42,7 +44,7 @@ export async function saveAttendanceAction(formData: FormData) {
   revalidatePath("/attendance/reports");
   revalidatePath("/dashboard");
   redirect(
-    `/attendance/register?class=${encodeURIComponent(classId)}&date=${encodeURIComponent(attendanceDate)}&ok=Attendance+saved+successfully.`,
+    "/attendance/register?class=" + encodeURIComponent(classId) + "&date=" + encodeURIComponent(attendanceDate) + "&ok=Attendance+saved+successfully.",
   );
 }
 
@@ -61,13 +63,13 @@ export async function setAttendanceLockAction(formData: FormData) {
 
   if (error) {
     redirect(
-      `/attendance/register?class=${encodeURIComponent(classId)}&date=${encodeURIComponent(attendanceDate)}&error=${encodeURIComponent(error.message)}`,
+      "/attendance/register?class=" + encodeURIComponent(classId) + "&date=" + encodeURIComponent(attendanceDate) + "&error=" + encodeURIComponent(error.message),
     );
   }
 
   revalidatePath("/attendance");
   revalidatePath("/attendance/reports");
   redirect(
-    `/attendance/register?class=${encodeURIComponent(classId)}&date=${encodeURIComponent(attendanceDate)}&ok=${locked ? "Attendance+locked." : "Attendance+unlocked."}`,
+    "/attendance/register?class=" + encodeURIComponent(classId) + "&date=" + encodeURIComponent(attendanceDate) + "&ok=" + (locked ? "Attendance+locked." : "Attendance+unlocked."),
   );
 }

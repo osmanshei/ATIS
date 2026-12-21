@@ -1,6 +1,8 @@
 import {
   listOfflineOperations,
+  readScopedOfflineData,
   removeOfflineOperation,
+  saveScopedOfflineData,
   updateOfflineOperation,
 } from "@/lib/offline/store";
 
@@ -76,6 +78,44 @@ async function runOfflineSync(
       const body = await response.json().catch(() => ({}));
 
       if (response.ok && body?.ok === true) {
+        const payload = operation.payload as {
+          classId?: string;
+          attendanceDate?: string;
+        };
+
+        if (payload.classId && payload.attendanceDate && typeof body.updatedAt === "string") {
+          const cacheKey = "attendance:" + payload.classId + ":" + payload.attendanceDate;
+          const cached = await readScopedOfflineData<Record<string, unknown>>(
+            userId,
+            schoolId,
+            cacheKey,
+          );
+
+          if (cached) {
+            const nextCached = {
+              ...cached,
+              expectedUpdatedAt: body.updatedAt,
+              pendingOperationId:
+                cached.pendingOperationId === operation.id
+                  ? undefined
+                  : cached.pendingOperationId,
+            };
+            try {
+              await saveScopedOfflineData(userId, schoolId, cacheKey, nextCached);
+            } catch {
+              await updateOfflineOperation(
+                userId,
+                schoolId,
+                operation.id,
+                "conflict",
+                "The server saved this register, but this device could not refresh its local version. Reopen the register online before making further changes.",
+              );
+              result.conflicts += 1;
+              continue;
+            }
+          }
+        }
+
         await removeOfflineOperation(userId, schoolId, operation.id);
         result.synced += 1;
         continue;
