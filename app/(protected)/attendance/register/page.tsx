@@ -93,6 +93,8 @@ export default async function AttendanceRegisterPage({
           className={className}
           userId={profile.user_id}
           schoolId={profile.school_id}
+          fullName={profile.full_name}
+          role={profile.role}
           students={students as any}
           initialRecords={(records || []) as any}
           initialNotes={session?.notes || ""}

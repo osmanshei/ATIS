@@ -1,22 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  getOfflineQueueCount,
-  saveOfflineAccessLease,
-} from "@/lib/offline/store";
+import { getOfflineQueueCount } from "@/lib/offline/store";
 import { syncOfflineQueue } from "@/lib/offline/sync";
 
 export function OfflineStatus({
   userId,
   schoolId,
-  fullName,
-  role,
 }: {
   userId: string;
   schoolId: string;
-  fullName: string;
-  role: string;
 }) {
   const [online, setOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
@@ -58,13 +51,7 @@ export function OfflineStatus({
 
     updateNetwork();
     updateQueue();
-
-    if (navigator.onLine) {
-      saveOfflineAccessLease(userId, schoolId, fullName, role).catch(() => {
-        // Offline access is unavailable if this browser cannot store local data.
-      });
-      void syncNow();
-    }
+    if (navigator.onLine) void syncNow();
 
     const handleOnline = () => {
       updateNetwork();
@@ -80,7 +67,7 @@ export function OfflineStatus({
       window.removeEventListener("offline", updateNetwork);
       window.removeEventListener("atis:offline-queue-updated", updateQueue);
     };
-  }, [userId, schoolId, fullName, role, updateQueue, syncNow]);
+  }, [userId, schoolId, updateQueue, syncNow]);
 
   return (
     <div className={online ? "connection-status is-online" : "connection-status is-offline"} role="status" aria-live="polite">

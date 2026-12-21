@@ -10,12 +10,12 @@ The service worker caches only public shell assets and immutable Next.js build a
 
 - A teacher must sign in while online and open the normal class register to download the authorised roster and last saved register.
 - The register is cached in IndexedDB under a school-and-user scope and encrypted with a non-extractable AES-GCM key.
+- Opening the class register creates an eight-hour offline access lease for attendance on that browser profile. No password or Supabase access token is stored for offline sign-in.
 - The teacher should open the Offline attendance workspace once while online. This caches its page and application files for later offline use.
-- The offline access lease lasts eight hours from the last authenticated ATIS workspace load. No password or Supabase access token is stored for offline sign-in.
 - Signing out clears the active offline access lease but does not delete unsynchronised queue entries. Those entries remain encrypted and can be synchronised after the same user signs in again.
 - Offline attendance is queued with a stable operation UUID. When the connection returns, ATIS synchronises automatically and also provides a manual Sync now action.
-- Synchronisation uses the existing save_daily_attendance database function. Its class assignment, active roster, complete-register, date, and lock checks remain authoritative. Attendance records are upserted against the existing class/date session, so a retry does not create duplicate student rows.
-- If the roster, teacher assignment, date, or register lock has changed while the device was offline, the server rejects the stale register and the queue marks it for review. It is not silently discarded.
+- Synchronisation uses the existing attendance validation function through a version-checking wrapper. Class assignment, active roster, complete-register, date, and lock checks remain authoritative. A stale register is rejected for review rather than overwriting a newer online register.
+- Attendance records are upserted against the existing class/date session, so retrying a saved operation does not create duplicate student rows.
 
 ## Cache and data-safety rules
 

@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { saveAttendanceAction } from "@/app/(protected)/attendance/actions";
-import { saveScopedOfflineData } from "@/lib/offline/store";
+import {
+  saveOfflineAccessLease,
+  saveScopedOfflineData,
+} from "@/lib/offline/store";
 
 type AttendanceStatus = "present" | "absent" | "late" | "excused" | "sick";
 
@@ -34,6 +37,8 @@ export function AttendanceRegister({
   className,
   userId,
   schoolId,
+  fullName,
+  role,
   students,
   initialRecords,
   initialNotes,
@@ -44,6 +49,8 @@ export function AttendanceRegister({
   className: string;
   userId: string;
   schoolId: string;
+  fullName: string;
+  role: string;
   students: StudentRow[];
   initialRecords: InitialRecord[];
   initialNotes: string;
@@ -67,16 +74,21 @@ export function AttendanceRegister({
     let active = true;
     const cacheKey = "attendance:" + classId + ":" + attendanceDate;
 
-    saveScopedOfflineData(userId, schoolId, cacheKey, {
-      classId,
-      attendanceDate,
-      className,
-      students,
-      initialRecords,
-      initialNotes,
-      locked,
-      cachedAt: new Date().toISOString(),
-    })
+    async function prepareOfflineRegister() {
+      await saveOfflineAccessLease(userId, schoolId, fullName, role);
+      await saveScopedOfflineData(userId, schoolId, cacheKey, {
+        classId,
+        attendanceDate,
+        className,
+        students,
+        initialRecords,
+        initialNotes,
+        locked,
+        cachedAt: new Date().toISOString(),
+      });
+    }
+
+    prepareOfflineRegister()
       .then(() => {
         if (active) setOfflineReady(true);
       })
@@ -91,7 +103,7 @@ export function AttendanceRegister({
     return () => {
       active = false;
     };
-  }, [userId, schoolId, classId, attendanceDate, className, students, initialRecords, initialNotes, locked]);
+  }, [userId, schoolId, fullName, role, classId, attendanceDate, className, students, initialRecords, initialNotes, locked]);
 
   const counts = useMemo(() => {
     const out: Record<AttendanceStatus, number> = {
@@ -159,7 +171,7 @@ export function AttendanceRegister({
 
       <div className="attendance-list">
         {students.map((student, index) => {
-          const fullName = [student.first_name, student.middle_name, student.last_name]
+          const fullStudentName = [student.first_name, student.middle_name, student.last_name]
             .filter(Boolean)
             .join(" ");
           const current = statuses[student.id] || "present";
@@ -169,7 +181,7 @@ export function AttendanceRegister({
               <div className="attendance-student">
                 <span className="attendance-number">{index + 1}</span>
                 <div>
-                  <strong>{fullName}</strong>
+                  <strong>{fullStudentName}</strong>
                   <small>{student.admission_number || "No admission number"}</small>
                 </div>
               </div>

@@ -29,12 +29,7 @@ export default async function ProtectedLayout({ children }: { children: React.Re
             <strong>{school?.name || school?.short_name || "ATIS"}</strong>
           </div>
           <div className="topbar-tools">
-            <OfflineStatus
-              userId={profile.user_id}
-              schoolId={profile.school_id}
-              fullName={profile.full_name}
-              role={profile.role}
-            />
+            <OfflineStatus userId={profile.user_id} schoolId={profile.school_id} />
             <div className="topbar-user">
               <div className="topbar-avatar">{initials || "AT"}</div>
               <div>
