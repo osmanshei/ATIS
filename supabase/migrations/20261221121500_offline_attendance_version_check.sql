@@ -1,6 +1,6 @@
 -- Offline attendance optimistic concurrency and idempotency guards.
--- The wrapper serialises ATIS online and offline attendance writes for a class/date
--- and rejects a stale downloaded register instead of overwriting newer records.
+-- The guarded SECURITY DEFINER RPC accesses a private idempotency ledger without
+-- granting direct table writes, and serialises attendance saves for each class/date.
 
 -- A durable idempotency record lets the same offline operation be retried safely
 -- when the server saved it but the device did not receive the response.
@@ -17,27 +17,7 @@ create table if not exists public.offline_sync_operations (
 
 alter table public.offline_sync_operations enable row level security;
 revoke all on table public.offline_sync_operations from PUBLIC, anon, authenticated;
-grant select, insert on table public.offline_sync_operations to authenticated;
-
-drop policy if exists offline_sync_operations_select_own on public.offline_sync_operations;
-create policy offline_sync_operations_select_own
-  on public.offline_sync_operations
-  for select
-  to authenticated
-  using (
-    school_id = public.current_school_id()
-    and user_id = (select auth.uid())
-  );
-
-drop policy if exists offline_sync_operations_insert_own on public.offline_sync_operations;
-create policy offline_sync_operations_insert_own
-  on public.offline_sync_operations
-  for insert
-  to authenticated
-  with check (
-    school_id = public.current_school_id()
-    and user_id = (select auth.uid())
-  );
+-- The ledger has no direct client grants or policies; only the guarded RPC owner can access it.
 
 drop function if exists public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz,uuid);
 drop function if exists public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz);
@@ -52,7 +32,7 @@ create function public.save_daily_attendance_versioned(
 )
 returns jsonb
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
@@ -186,6 +166,9 @@ begin
   return v_result;
 end;
 $$;
+
+comment on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz,uuid) is
+  'Authenticated class-scoped attendance save with stale-register protection and durable offline operation idempotency. SECURITY DEFINER is intentional: it accesses the ungranted idempotency ledger after validating auth.uid(), school scope, and class assignment.';
 
 revoke all on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz,uuid) from PUBLIC, anon;
 grant execute on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz,uuid) to authenticated;
