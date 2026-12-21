@@ -14,7 +14,7 @@ export default async function FeeReceiptPage({
   searchParams,
 }: {
   params: Promise<{ paymentId: string }>;
-  searchParams: Promise<{ ok?: string; error?: string }>;
+  searchParams: Promise<{ ok?: string; error?: string; sms?: string; smsCount?: string }>;
 }) {
   const { paymentId } = await params;
   const query = await searchParams;
@@ -71,6 +71,41 @@ export default async function FeeReceiptPage({
 
       {query.ok ? <div className="notice success no-print">{query.ok}</div> : null}
       {query.error ? <div className="notice error no-print">{query.error}</div> : null}
+      {query.sms === "submitted" ? (
+        <div className="notice success no-print">
+          Confirmation SMS accepted for {Number(query.smsCount) || 0} parent contact number(s). Delivery may still be pending.
+        </div>
+      ) : null}
+      {query.sms === "delivered" ? (
+        <div className="notice success no-print">
+          SMSOnlineGH reports that the confirmation was delivered to {Number(query.smsCount) || 0} parent contact number(s).
+        </div>
+      ) : null}
+      {query.sms === "partial" ? (
+        <div className="notice error no-print">
+          The payment was recorded, but not all parent contact numbers accepted the SMS. Review Communications for the delivery details.
+        </div>
+      ) : null}
+      {query.sms === "failed" ? (
+        <div className="notice error no-print">
+          The payment was recorded successfully, but the confirmation SMS could not be submitted. Review Communications before attempting a manual send.
+        </div>
+      ) : null}
+      {query.sms === "unknown" ? (
+        <div className="notice error no-print">
+          The payment was recorded, but the SMS submission status is uncertain. Check Communications before resending to avoid duplicate messages.
+        </div>
+      ) : null}
+      {query.sms === "skipped" ? (
+        <div className="notice no-print">
+          The payment was recorded, but no active parent phone number is available for this student. No SMS was sent.
+        </div>
+      ) : null}
+      {query.sms === "preview" ? (
+        <div className="notice no-print">
+          Automatic SMS is disabled on preview and local deployments. Parent confirmations are sent only from the live production site.
+        </div>
+      ) : null}
       {historicalArrearsError ? <div className="notice error no-print">Historical arrears could not be loaded. The combined amount due may be incomplete until database migration 0023 is applied in Supabase.</div> : null}
 
       <div className="fee-receipt">

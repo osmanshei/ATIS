@@ -3944,3 +3944,88 @@ tbody tr:hover { background: #fbfdfb; }
   .dashboard-record-amount { align-self: flex-end; }
   .dashboard-record-date { text-align: left; }
 }
+
+/* Fee receipts: use the full A4 print area and keep the signature with the receipt. */
+@page {
+  size: A4 portrait;
+  margin: 8mm;
+}
+@media print {
+  .fee-receipt {
+    box-sizing: border-box !important;
+    width: 194mm !important;
+    max-width: 194mm !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    padding: 5mm 7mm !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    font-size: 9pt !important;
+    line-height: 1.25 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .receipt-header {
+    gap: 10px !important;
+    padding-bottom: 7px !important;
+  }
+  .receipt-header img {
+    width: 42px !important;
+    height: 42px !important;
+  }
+  .receipt-header h1 { font-size: 14pt !important; line-height: 1.1 !important; }
+  .receipt-header p { font-size: 7.5pt !important; line-height: 1.2 !important; }
+  .receipt-header h2 { margin-top: 4px !important; font-size: 9pt !important; }
+
+  .receipt-number {
+    margin: 7px 0 !important;
+    padding: 6px 8px !important;
+    gap: 4px 9px !important;
+  }
+  .receipt-number strong { font-size: 9pt !important; }
+
+  .receipt-party,
+  .receipt-payment,
+  .receipt-balance {
+    margin-bottom: 5px !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .receipt-party > div,
+  .receipt-payment > div,
+  .receipt-balance > div {
+    min-height: 0 !important;
+    padding: 5px 8px !important;
+  }
+  .receipt-party strong,
+  .receipt-payment strong,
+  .receipt-balance strong {
+    margin-top: 2px !important;
+    font-size: 9pt !important;
+    line-height: 1.2 !important;
+  }
+  .receipt-payment .receipt-amount strong { font-size: 15pt !important; }
+
+  .receipt-note,
+  .receipt-reversal {
+    margin: 5px 0 !important;
+    padding: 5px 7px !important;
+    font-size: 8pt !important;
+    line-height: 1.25 !important;
+    break-inside: avoid !important;
+  }
+
+  .receipt-footer {
+    margin-top: 14px !important;
+    gap: 18px !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .receipt-footer span { margin-bottom: 4px !important; }
+  .receipt-footer strong { font-size: 8pt !important; }
+  .receipt-footer p { font-size: 7pt !important; }
+  .receipt-watermark { font-size: 44pt !important; }
+}
