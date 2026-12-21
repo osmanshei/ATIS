@@ -4,7 +4,7 @@
 
 ATIS is installable as a Progressive Web App, displays connection status, provides an offline fallback page, and prepares encrypted browser-local storage.
 
-The service worker caches only public shell assets and immutable Next.js build assets. It never caches protected HTML pages, Supabase API responses, student records, payment data, or uploaded files.
+The service worker caches only public shell assets and immutable Next.js build assets. It never caches protected HTML pages, Supabase API responses, student records, payment data, or uploaded files. The dedicated offline attendance page is a data-free app shell; its student register is loaded from encrypted IndexedDB after the page opens.
 
 ## Stage 2: Student attendance
 
@@ -12,6 +12,7 @@ The service worker caches only public shell assets and immutable Next.js build a
 - The register is cached in IndexedDB under a school-and-user scope and encrypted with a non-extractable AES-GCM key.
 - The teacher should open the Offline attendance workspace once while online. This caches its page and application files for later offline use.
 - The offline access lease lasts eight hours from the last authenticated ATIS workspace load. No password or Supabase access token is stored for offline sign-in.
+- Signing out clears the active offline access lease but does not delete unsynchronised queue entries. Those entries remain encrypted and can be synchronised after the same user signs in again.
 - Offline attendance is queued with a stable operation UUID. When the connection returns, ATIS synchronises automatically and also provides a manual Sync now action.
 - Synchronisation uses the existing save_daily_attendance database function. Its class assignment, active roster, complete-register, date, and lock checks remain authoritative. Attendance records are upserted against the existing class/date session, so a retry does not create duplicate student rows.
 - If the roster, teacher assignment, date, or register lock has changed while the device was offline, the server rejects the stale register and the queue marks it for review. It is not silently discarded.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getOfflineQueueCount,
   saveOfflineAccessLease,
@@ -22,6 +22,7 @@ export function OfflineStatus({
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
+  const syncingRef = useRef(false);
 
   const updateQueue = useCallback(() => {
     getOfflineQueueCount(userId, schoolId)
@@ -32,7 +33,8 @@ export function OfflineStatus({
   }, [userId, schoolId]);
 
   const syncNow = useCallback(async () => {
-    if (!navigator.onLine || syncing) return;
+    if (!navigator.onLine || syncingRef.current) return;
+    syncingRef.current = true;
     setSyncing(true);
     setSyncMessage("");
     try {
@@ -46,12 +48,12 @@ export function OfflineStatus({
     } catch {
       setSyncMessage("Some entries are still waiting to synchronise.");
     } finally {
+      syncingRef.current = false;
       setSyncing(false);
     }
-  }, [userId, schoolId, syncing, updateQueue]);
+  }, [userId, schoolId, updateQueue]);
 
   useEffect(() => {
-    let active = true;
     const updateNetwork = () => setOnline(navigator.onLine);
 
     updateNetwork();
@@ -74,7 +76,6 @@ export function OfflineStatus({
     window.addEventListener("atis:offline-queue-updated", updateQueue);
 
     return () => {
-      active = false;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", updateNetwork);
       window.removeEventListener("atis:offline-queue-updated", updateQueue);

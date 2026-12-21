@@ -9,6 +9,9 @@ const PRECACHE_URLS = [
   "/atis-pwa-icon.svg",
   "/atis-logo.svg",
 ];
+const CACHEABLE_PUBLIC_PATHS = PRECACHE_URLS.filter(
+  (path) => path !== OFFLINE_ATTENDANCE_URL,
+);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -37,7 +40,7 @@ self.addEventListener("activate", (event) => {
 function isPublicStaticAsset(url) {
   return (
     url.pathname.startsWith("/_next/static/") ||
-    PRECACHE_URLS.includes(url.pathname)
+    CACHEABLE_PUBLIC_PATHS.includes(url.pathname)
   );
 }
 
