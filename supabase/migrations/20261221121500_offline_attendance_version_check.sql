@@ -14,7 +14,7 @@ create or replace function public.save_daily_attendance_versioned(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_school uuid;
@@ -37,8 +37,8 @@ begin
   end if;
 
   -- All ATIS attendance saves for this school/class/date use the same lock.
-  perform pg_advisory_xact_lock(
-    hashtextextended(
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
       v_school::text || ':' || p_class_id::text || ':' ||
       p_attendance_date::text || ':daily',
       0
@@ -76,14 +76,14 @@ begin
   from public.attendance_sessions s
   where s.id = v_session_id;
 
-  return jsonb_build_object(
+  return pg_catalog.jsonb_build_object(
     'session_id', v_session_id,
     'updated_at', v_saved_updated_at
   );
 end;
 $$;
 
-revoke all on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz) from public;
+revoke all on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz) from PUBLIC, anon;
 grant execute on function public.save_daily_attendance_versioned(uuid,date,jsonb,text,timestamptz) to authenticated;
 
 commit;

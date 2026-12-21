@@ -26,7 +26,7 @@ export async function saveAttendanceAction(formData: FormData) {
     );
   }
 
-  const { error } = await supabase.rpc("save_daily_attendance_versioned", {
+  const versioned = await supabase.rpc("save_daily_attendance_versioned", {
     p_class_id: classId,
     p_attendance_date: attendanceDate,
     p_records: records,
@@ -34,9 +34,21 @@ export async function saveAttendanceAction(formData: FormData) {
     p_expected_updated_at: expectedUpdatedAt,
   });
 
-  if (error) {
+  let saveError = versioned.error;
+  if (saveError && ["PGRST202", "42883"].includes(saveError.code || "")) {
+    // Keep existing online attendance working until the version-check migration is installed.
+    const legacy = await supabase.rpc("save_daily_attendance", {
+      p_class_id: classId,
+      p_attendance_date: attendanceDate,
+      p_records: records,
+      p_notes: notes || null,
+    });
+    saveError = legacy.error;
+  }
+
+  if (saveError) {
     redirect(
-      "/attendance/register?class=" + encodeURIComponent(classId) + "&date=" + encodeURIComponent(attendanceDate) + "&error=" + encodeURIComponent(error.message),
+      "/attendance/register?class=" + encodeURIComponent(classId) + "&date=" + encodeURIComponent(attendanceDate) + "&error=" + encodeURIComponent(saveError.message),
     );
   }
 
