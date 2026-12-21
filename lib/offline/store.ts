@@ -462,6 +462,14 @@ export async function saveOfflineAccessLease(
   fullName: string,
   role: string,
 ) {
+  if (typeof navigator !== "undefined" && navigator.storage?.persist) {
+    try {
+      await navigator.storage.persist();
+    } catch {
+      // Persistence is best-effort and varies by browser.
+    }
+  }
+
   const scope = makeScope(userId, schoolId);
   const deviceId = await getOfflineDeviceId();
   const issuedAt = Date.now();
