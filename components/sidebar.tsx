@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import type { CurrentProfile } from "@/lib/auth";
 import { navigationForRole } from "@/lib/rbac";
 import { logoutAction } from "@/app/(protected)/logout-action";
+import { clearActiveOfflineAccess } from "@/lib/offline/clear";
 
 function NavIcon({ code }: { code: string }) {
   const common = {
@@ -55,6 +56,20 @@ export function Sidebar({ profile, schoolLogoUrl }: { profile: CurrentProfile; s
   const pathname = usePathname();
   const items = navigationForRole(profile.role);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut(event: React.MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    if (signingOut) return;
+    setSigningOut(true);
+    const form = event.currentTarget.form;
+    try {
+      await clearActiveOfflineAccess();
+    } catch {
+      // Continue with server sign-out even if local storage is unavailable.
+    }
+    form?.requestSubmit();
+  }
 
   return (
     <aside className={mobileOpen ? "sidebar mobile-open" : "sidebar"}>
@@ -123,7 +138,9 @@ export function Sidebar({ profile, schoolLogoUrl }: { profile: CurrentProfile; s
           </div>
         </div>
         <form action={logoutAction}>
-          <button type="submit">Sign out</button>
+          <button type="submit" onClick={handleSignOut} disabled={signingOut}>
+            {signingOut ? "Signing out…" : "Sign out"}
+          </button>
         </form>
       </div>
     </aside>

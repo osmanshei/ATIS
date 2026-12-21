@@ -2,9 +2,21 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_SESSION_COOKIE, isAppSessionValid } from "@/lib/session";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+const PUBLIC_PATHS = ["/login", "/auth", "/offline", "/api/offline/sync"];
 
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+
+  // The static offline shell and its guarded sync API handle their own access;
+  // do not refresh or clear auth cookies while the service worker pre-caches them.
+  if (
+    pathname === "/offline" ||
+    pathname.startsWith("/offline/") ||
+    pathname === "/api/offline/sync"
+  ) {
+    return NextResponse.next({ request });
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -28,14 +40,10 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  const pathname = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
+    (path) => pathname === path || pathname.startsWith(path + "/"),
   );
 
-  // getClaims verifies the Supabase JWT. The signed ATIS cookie is bound to
-  // its session_id, so a client cannot forge or reuse a timestamp for another
-  // Supabase session to extend the six-hour absolute limit.
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   const userIsAuthenticated = Boolean(claims?.sub);

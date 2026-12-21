@@ -35,7 +35,7 @@ export default async function AttendanceRegisterPage({
       .order("last_name"),
     supabase
       .from("attendance_sessions")
-      .select("id,notes,is_locked")
+      .select("id,notes,is_locked,updated_at")
       .eq("class_id", classId)
       .eq("attendance_date", attendanceDate)
       .eq("mode", "daily")
@@ -51,7 +51,7 @@ export default async function AttendanceRegisterPage({
         .eq("session_id", session.id)
     : { data: [] as any[] };
 
-  const className = `${cls.class_name}${cls.section ? ` / ${cls.section}` : ""}`;
+  const className = cls.class_name + (cls.section ? " / " + cls.section : "");
   const canLock = profile.role === "admin" || profile.role === "supervisor";
 
   return (
@@ -90,6 +90,12 @@ export default async function AttendanceRegisterPage({
         <AttendanceRegister
           classId={classId}
           attendanceDate={attendanceDate}
+          className={className}
+          userId={profile.user_id}
+          schoolId={profile.school_id}
+          fullName={profile.full_name}
+          role={profile.role}
+          expectedUpdatedAt={session?.updated_at || null}
           students={students as any}
           initialRecords={(records || []) as any}
           initialNotes={session?.notes || ""}

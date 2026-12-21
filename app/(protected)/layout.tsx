@@ -1,5 +1,6 @@
 import { Sidebar } from "@/components/sidebar";
 import { MobileTableEnhancer } from "@/components/mobile-table-enhancer";
+import { OfflineStatus } from "@/components/offline-status";
 import { requireProfile } from "@/lib/auth";
 
 export default async function ProtectedLayout({ children }: { children: React.ReactNode }) {
@@ -27,11 +28,14 @@ export default async function ProtectedLayout({ children }: { children: React.Re
             <span className="topbar-kicker">School workspace</span>
             <strong>{school?.name || school?.short_name || "ATIS"}</strong>
           </div>
-          <div className="topbar-user">
-            <div className="topbar-avatar">{initials || "AT"}</div>
-            <div>
-              <strong>{profile.full_name}</strong>
-              <span>{profile.role}</span>
+          <div className="topbar-tools">
+            <OfflineStatus userId={profile.user_id} schoolId={profile.school_id} />
+            <div className="topbar-user">
+              <div className="topbar-avatar">{initials || "AT"}</div>
+              <div>
+                <strong>{profile.full_name}</strong>
+                <span>{profile.role}</span>
+              </div>
             </div>
           </div>
         </header>

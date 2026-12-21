@@ -1,7 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { saveAttendanceAction } from "@/app/(protected)/attendance/actions";
+import {
+  saveOfflineAccessLease,
+  saveScopedOfflineData,
+} from "@/lib/offline/store";
 
 type AttendanceStatus = "present" | "absent" | "late" | "excused" | "sick";
 
@@ -30,6 +34,12 @@ const OPTIONS: { value: AttendanceStatus; label: string; short: string }[] = [
 export function AttendanceRegister({
   classId,
   attendanceDate,
+  className,
+  userId,
+  schoolId,
+  fullName,
+  role,
+  expectedUpdatedAt,
   students,
   initialRecords,
   initialNotes,
@@ -37,6 +47,12 @@ export function AttendanceRegister({
 }: {
   classId: string;
   attendanceDate: string;
+  className: string;
+  userId: string;
+  schoolId: string;
+  fullName: string;
+  role: string;
+  expectedUpdatedAt: string | null;
   students: StudentRow[];
   initialRecords: InitialRecord[];
   initialNotes: string;
@@ -53,6 +69,89 @@ export function AttendanceRegister({
       students.map((s) => [s.id, initialMap.get(s.id)?.remark || ""]),
     ),
   );
+  const [offlineReady, setOfflineReady] = useState(false);
+  const [offlinePreparationError, setOfflinePreparationError] = useState("");
+  const [online, setOnline] = useState(true);
+  const [notes, setNotes] = useState(initialNotes);
+  const [networkNotice, setNetworkNotice] = useState("");
+  const draftWriteRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let active = true;
+    const cacheKey = "attendance:" + classId + ":" + attendanceDate;
+
+    async function prepareOfflineRegister() {
+      await saveOfflineAccessLease(userId, schoolId, fullName, role);
+      await saveScopedOfflineData(userId, schoolId, cacheKey, {
+        classId,
+        attendanceDate,
+        className,
+        students,
+        initialRecords,
+        initialNotes,
+        expectedUpdatedAt,
+        locked,
+        cachedAt: new Date().toISOString(),
+      });
+    }
+
+    prepareOfflineRegister()
+      .then(() => {
+        if (active) setOfflineReady(true);
+      })
+      .catch((error) => {
+        if (active) {
+          setOfflinePreparationError(
+            error instanceof Error ? error.message : "Offline register could not be prepared on this device.",
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId, schoolId, fullName, role, classId, attendanceDate, className, students, initialRecords, initialNotes, expectedUpdatedAt, locked]);
+
+  useEffect(() => {
+    const updateNetwork = () => {
+      setOnline(navigator.onLine);
+      if (navigator.onLine) setNetworkNotice("");
+    };
+    updateNetwork();
+    window.addEventListener("online", updateNetwork);
+    window.addEventListener("offline", updateNetwork);
+    return () => {
+      window.removeEventListener("online", updateNetwork);
+      window.removeEventListener("offline", updateNetwork);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!offlineReady) return;
+    const cacheKey = "attendance:" + classId + ":" + attendanceDate;
+    const draftRecords = students.map((student) => ({
+      student_id: student.id,
+      status: statuses[student.id] || "present",
+      remark: remarks[student.id] || "",
+    }));
+    const draft = {
+      classId,
+      attendanceDate,
+      className,
+      students,
+      initialRecords: draftRecords,
+      initialNotes: notes,
+      expectedUpdatedAt,
+      locked,
+      cachedAt: new Date().toISOString(),
+    };
+    draftWriteRef.current = draftWriteRef.current
+      .catch(() => undefined)
+      .then(() => saveScopedOfflineData(userId, schoolId, cacheKey, draft))
+      .catch(() => {
+        setOfflinePreparationError("Your latest draft could not be saved locally. Keep this page open until it is saved.");
+      });
+  }, [offlineReady, userId, schoolId, classId, attendanceDate, className, students, statuses, remarks, notes, expectedUpdatedAt, locked]);
 
   const counts = useMemo(() => {
     const out: Record<AttendanceStatus, number> = {
@@ -81,10 +180,63 @@ export function AttendanceRegister({
     );
   }
 
+  const offlineHref =
+    "/offline/attendance?class=" +
+    encodeURIComponent(classId) +
+    "&date=" +
+    encodeURIComponent(attendanceDate);
+
+  async function openOfflineWorkspace() {
+    const newWindow = window.open("about:blank", "_blank");
+    if (!newWindow) {
+      setNetworkNotice("Allow pop-ups for ATIS to open the offline workspace.");
+      return;
+    }
+    newWindow.opener = null;
+
+    const cacheKey = "attendance:" + classId + ":" + attendanceDate;
+    const latestRecords = students.map((student) => ({
+      student_id: student.id,
+      status: statuses[student.id] || "present",
+      remark: remarks[student.id] || "",
+    }));
+    const latestDraft = {
+      classId,
+      attendanceDate,
+      className,
+      students,
+      initialRecords: latestRecords,
+      initialNotes: notes,
+      expectedUpdatedAt,
+      locked,
+      cachedAt: new Date().toISOString(),
+    };
+
+    draftWriteRef.current = draftWriteRef.current
+      .catch(() => undefined)
+      .then(() => saveScopedOfflineData(userId, schoolId, cacheKey, latestDraft));
+
+    try {
+      await draftWriteRef.current;
+      newWindow.location.href = offlineHref;
+    } catch {
+      newWindow.close();
+      setOfflinePreparationError("The latest attendance draft could not be saved locally. Please try again.");
+    }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (!online) {
+      event.preventDefault();
+      setNetworkNotice("Internet is unavailable. Your edits are being saved on this device; use the Offline workspace to continue.");
+    }
+  }
+
   return (
-    <form action={saveAttendanceAction}>
+    <form action={saveAttendanceAction} onSubmit={handleSubmit}>
       <input type="hidden" name="class_id" value={classId} />
       <input type="hidden" name="attendance_date" value={attendanceDate} />
+      <input type="hidden" name="expected_updated_at" value={expectedUpdatedAt || ""} />
       <input type="hidden" name="records_json" value={JSON.stringify(records)} />
 
       <div className="attendance-toolbar">
@@ -102,12 +254,19 @@ export function AttendanceRegister({
           <button className="button secondary compact" type="button" onClick={() => markAll("absent")} disabled={locked}>
             Mark all absent
           </button>
+          {offlineReady ? (
+            <button className="button secondary compact" type="button" onClick={() => void openOfflineWorkspace()}>
+              Open offline workspace
+            </button>
+          ) : (
+            <span className="muted">{offlinePreparationError || "Preparing offline register…"}</span>
+          )}
         </div>
       </div>
 
       <div className="attendance-list">
         {students.map((student, index) => {
-          const fullName = [student.first_name, student.middle_name, student.last_name]
+          const fullStudentName = [student.first_name, student.middle_name, student.last_name]
             .filter(Boolean)
             .join(" ");
           const current = statuses[student.id] || "present";
@@ -117,7 +276,7 @@ export function AttendanceRegister({
               <div className="attendance-student">
                 <span className="attendance-number">{index + 1}</span>
                 <div>
-                  <strong>{fullName}</strong>
+                  <strong>{fullStudentName}</strong>
                   <small>{student.admission_number || "No admission number"}</small>
                 </div>
               </div>
@@ -128,7 +287,7 @@ export function AttendanceRegister({
                     key={option.value}
                     type="button"
                     title={option.label}
-                    className={`attendance-status ${option.value} ${current === option.value ? "selected" : ""}`}
+                    className={"attendance-status " + option.value + (current === option.value ? " selected" : "")}
                     onClick={() =>
                       !locked &&
                       setStatuses((prev) => ({ ...prev, [student.id]: option.value }))
@@ -162,16 +321,30 @@ export function AttendanceRegister({
           <textarea
             name="notes"
             rows={2}
-            defaultValue={initialNotes}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
             placeholder="Optional class-level note for this date"
             disabled={locked}
           />
         </div>
         {!locked ? (
-          <button className="button" type="submit">Save attendance</button>
+          <button className="button" type="submit" disabled={!online}>Save attendance</button>
         ) : (
           <div className="notice">This register is locked. Admin or Supervisor must unlock it before changes can be saved.</div>
         )}
+        {!online ? (
+          <div className="notice warning">
+            {networkNotice || "Internet connection unavailable. Continue in the offline workspace."}
+            {offlineReady ? (
+              <button className="button secondary compact" type="button" onClick={() => void openOfflineWorkspace()}>
+                Open offline workspace
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {offlineReady ? (
+          <p className="muted">The class list and your latest edits are saved on this device. Open the offline workspace once while connected so its app files are also available without internet.</p>
+        ) : null}
       </div>
     </form>
   );
