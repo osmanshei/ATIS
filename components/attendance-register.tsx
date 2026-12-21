@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { saveAttendanceAction } from "@/app/(protected)/attendance/actions";
 import {
   saveOfflineAccessLease,
@@ -74,6 +74,7 @@ export function AttendanceRegister({
   const [online, setOnline] = useState(true);
   const [notes, setNotes] = useState(initialNotes);
   const [networkNotice, setNetworkNotice] = useState("");
+  const draftWriteRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let active = true;
@@ -133,7 +134,7 @@ export function AttendanceRegister({
       status: statuses[student.id] || "present",
       remark: remarks[student.id] || "",
     }));
-    saveScopedOfflineData(userId, schoolId, cacheKey, {
+    const draft = {
       classId,
       attendanceDate,
       className,
@@ -143,9 +144,13 @@ export function AttendanceRegister({
       expectedUpdatedAt,
       locked,
       cachedAt: new Date().toISOString(),
-    }).catch(() => {
-      setOfflinePreparationError("Your latest draft could not be saved locally. Keep this page open until it is saved.");
-    });
+    };
+    draftWriteRef.current = draftWriteRef.current
+      .catch(() => undefined)
+      .then(() => saveScopedOfflineData(userId, schoolId, cacheKey, draft))
+      .catch(() => {
+        setOfflinePreparationError("Your latest draft could not be saved locally. Keep this page open until it is saved.");
+      });
   }, [offlineReady, userId, schoolId, classId, attendanceDate, className, students, statuses, remarks, notes, expectedUpdatedAt, locked]);
 
   const counts = useMemo(() => {
@@ -181,6 +186,45 @@ export function AttendanceRegister({
     "&date=" +
     encodeURIComponent(attendanceDate);
 
+  async function openOfflineWorkspace() {
+    const newWindow = window.open("about:blank", "_blank");
+    if (!newWindow) {
+      setNetworkNotice("Allow pop-ups for ATIS to open the offline workspace.");
+      return;
+    }
+    newWindow.opener = null;
+
+    const cacheKey = "attendance:" + classId + ":" + attendanceDate;
+    const latestRecords = students.map((student) => ({
+      student_id: student.id,
+      status: statuses[student.id] || "present",
+      remark: remarks[student.id] || "",
+    }));
+    const latestDraft = {
+      classId,
+      attendanceDate,
+      className,
+      students,
+      initialRecords: latestRecords,
+      initialNotes: notes,
+      expectedUpdatedAt,
+      locked,
+      cachedAt: new Date().toISOString(),
+    };
+
+    draftWriteRef.current = draftWriteRef.current
+      .catch(() => undefined)
+      .then(() => saveScopedOfflineData(userId, schoolId, cacheKey, latestDraft));
+
+    try {
+      await draftWriteRef.current;
+      newWindow.location.href = offlineHref;
+    } catch {
+      newWindow.close();
+      setOfflinePreparationError("The latest attendance draft could not be saved locally. Please try again.");
+    }
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     if (!online) {
       event.preventDefault();
@@ -211,9 +255,9 @@ export function AttendanceRegister({
             Mark all absent
           </button>
           {offlineReady ? (
-            <a className="button secondary compact" href={offlineHref} target="_blank" rel="noreferrer">
+            <button className="button secondary compact" type="button" onClick={() => void openOfflineWorkspace()}>
               Open offline workspace
-            </a>
+            </button>
           ) : (
             <span className="muted">{offlinePreparationError || "Preparing offline register…"}</span>
           )}
@@ -292,7 +336,9 @@ export function AttendanceRegister({
           <div className="notice warning">
             {networkNotice || "Internet connection unavailable. Continue in the offline workspace."}
             {offlineReady ? (
-              <a href={offlineHref} target="_blank" rel="noreferrer">Open offline workspace</a>
+              <button className="button secondary compact" type="button" onClick={() => void openOfflineWorkspace()}>
+                Open offline workspace
+              </button>
             ) : null}
           </div>
         ) : null}
