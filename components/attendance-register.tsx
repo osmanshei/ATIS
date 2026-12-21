@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { saveAttendanceAction } from "@/app/(protected)/attendance/actions";
 import {
   saveOfflineAccessLease,
@@ -71,6 +71,9 @@ export function AttendanceRegister({
   );
   const [offlineReady, setOfflineReady] = useState(false);
   const [offlinePreparationError, setOfflinePreparationError] = useState("");
+  const [online, setOnline] = useState(true);
+  const [notes, setNotes] = useState(initialNotes);
+  const [networkNotice, setNetworkNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -108,6 +111,43 @@ export function AttendanceRegister({
     };
   }, [userId, schoolId, fullName, role, classId, attendanceDate, className, students, initialRecords, initialNotes, expectedUpdatedAt, locked]);
 
+  useEffect(() => {
+    const updateNetwork = () => {
+      setOnline(navigator.onLine);
+      if (navigator.onLine) setNetworkNotice("");
+    };
+    updateNetwork();
+    window.addEventListener("online", updateNetwork);
+    window.addEventListener("offline", updateNetwork);
+    return () => {
+      window.removeEventListener("online", updateNetwork);
+      window.removeEventListener("offline", updateNetwork);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!offlineReady) return;
+    const cacheKey = "attendance:" + classId + ":" + attendanceDate;
+    const draftRecords = students.map((student) => ({
+      student_id: student.id,
+      status: statuses[student.id] || "present",
+      remark: remarks[student.id] || "",
+    }));
+    saveScopedOfflineData(userId, schoolId, cacheKey, {
+      classId,
+      attendanceDate,
+      className,
+      students,
+      initialRecords: draftRecords,
+      initialNotes: notes,
+      expectedUpdatedAt,
+      locked,
+      cachedAt: new Date().toISOString(),
+    }).catch(() => {
+      setOfflinePreparationError("Your latest draft could not be saved locally. Keep this page open until it is saved.");
+    });
+  }, [offlineReady, userId, schoolId, classId, attendanceDate, className, students, statuses, remarks, notes, expectedUpdatedAt, locked]);
+
   const counts = useMemo(() => {
     const out: Record<AttendanceStatus, number> = {
       present: 0,
@@ -141,8 +181,15 @@ export function AttendanceRegister({
     "&date=" +
     encodeURIComponent(attendanceDate);
 
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (!online) {
+      event.preventDefault();
+      setNetworkNotice("Internet is unavailable. Your edits are being saved on this device; use the Offline workspace to continue.");
+    }
+  }
+
   return (
-    <form action={saveAttendanceAction}>
+    <form action={saveAttendanceAction} onSubmit={handleSubmit}>
       <input type="hidden" name="class_id" value={classId} />
       <input type="hidden" name="attendance_date" value={attendanceDate} />
       <input type="hidden" name="expected_updated_at" value={expectedUpdatedAt || ""} />
@@ -230,18 +277,27 @@ export function AttendanceRegister({
           <textarea
             name="notes"
             rows={2}
-            defaultValue={initialNotes}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
             placeholder="Optional class-level note for this date"
             disabled={locked}
           />
         </div>
         {!locked ? (
-          <button className="button" type="submit">Save attendance</button>
+          <button className="button" type="submit" disabled={!online}>Save attendance</button>
         ) : (
           <div className="notice">This register is locked. Admin or Supervisor must unlock it before changes can be saved.</div>
         )}
+        {!online ? (
+          <div className="notice warning">
+            {networkNotice || "Internet connection unavailable. Continue in the offline workspace."}
+            {offlineReady ? (
+              <a href={offlineHref} target="_blank" rel="noreferrer">Open offline workspace</a>
+            ) : null}
+          </div>
+        ) : null}
         {offlineReady ? (
-          <p className="muted">The class list and saved register have been prepared on this device. Open the offline workspace once while connected so its app files are also available without internet. Save any unsaved changes above before switching workspaces.</p>
+          <p className="muted">The class list and your latest edits are saved on this device. Open the offline workspace once while connected so its app files are also available without internet.</p>
         ) : null}
       </div>
     </form>
