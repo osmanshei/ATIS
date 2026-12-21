@@ -10,6 +10,7 @@ create table if not exists public.offline_sync_operations (
   user_id uuid not null references auth.users(id) on delete cascade,
   module text not null check (module = 'attendance'),
   operation text not null check (operation = 'save_daily_attendance'),
+  payload_hash text not null,
   result jsonb not null,
   created_at timestamptz not null default pg_catalog.now()
 );
@@ -61,7 +62,9 @@ declare
   v_saved_updated_at timestamptz;
   v_existing_school uuid;
   v_existing_user uuid;
+  v_existing_payload_hash text;
   v_existing_result jsonb;
+  v_payload_hash text;
   v_result jsonb;
 begin
   if auth.uid() is null then
@@ -70,27 +73,43 @@ begin
 
   v_school := public.current_school_id();
 
-  if not public.can_manage_attendance_class(p_class_id) then
-    raise exception 'You are not assigned to this class';
+  if v_school is null then
+    raise exception 'The signed-in account has no active school';
   end if;
 
   if p_attendance_date is null then
     raise exception 'Attendance date is required';
   end if;
 
-  -- Return the stored result if this exact offline operation was already committed.
   if p_operation_id is not null then
-    select o.school_id, o.user_id, o.result
-    into v_existing_school, v_existing_user, v_existing_result
+    v_payload_hash := pg_catalog.md5(
+      pg_catalog.jsonb_build_object(
+        'class_id', p_class_id,
+        'attendance_date', p_attendance_date,
+        'records', p_records,
+        'notes', p_notes,
+        'expected_updated_at', p_expected_updated_at
+      )::text
+    );
+
+    -- Return the stored result only for the same user, school, and exact payload.
+    select o.school_id, o.user_id, o.payload_hash, o.result
+    into v_existing_school, v_existing_user, v_existing_payload_hash, v_existing_result
     from public.offline_sync_operations o
     where o.operation_id = p_operation_id;
 
     if found then
-      if v_existing_school = v_school and v_existing_user = auth.uid() then
+      if v_existing_school = v_school
+         and v_existing_user = auth.uid()
+         and v_existing_payload_hash = v_payload_hash then
         return v_existing_result;
       end if;
-      raise exception 'This offline operation identifier has already been used';
+      raise exception 'This offline operation identifier has already been used with different details';
     end if;
+  end if;
+
+  if not public.can_manage_attendance_class(p_class_id) then
+    raise exception 'You are not assigned to this class';
   end if;
 
   -- All ATIS attendance saves for this school/class/date use the same lock.
@@ -104,16 +123,18 @@ begin
 
   -- Recheck after acquiring the class/date lock to handle concurrent retries.
   if p_operation_id is not null then
-    select o.school_id, o.user_id, o.result
-    into v_existing_school, v_existing_user, v_existing_result
+    select o.school_id, o.user_id, o.payload_hash, o.result
+    into v_existing_school, v_existing_user, v_existing_payload_hash, v_existing_result
     from public.offline_sync_operations o
     where o.operation_id = p_operation_id;
 
     if found then
-      if v_existing_school = v_school and v_existing_user = auth.uid() then
+      if v_existing_school = v_school
+         and v_existing_user = auth.uid()
+         and v_existing_payload_hash = v_payload_hash then
         return v_existing_result;
       end if;
-      raise exception 'This offline operation identifier has already been used';
+      raise exception 'This offline operation identifier has already been used with different details';
     end if;
   end if;
 
@@ -154,11 +175,11 @@ begin
 
   if p_operation_id is not null then
     insert into public.offline_sync_operations (
-      operation_id, school_id, user_id, module, operation, result
+      operation_id, school_id, user_id, module, operation, payload_hash, result
     )
     values (
       p_operation_id, v_school, auth.uid(), 'attendance',
-      'save_daily_attendance', v_result
+      'save_daily_attendance', v_payload_hash, v_result
     );
   end if;
 
