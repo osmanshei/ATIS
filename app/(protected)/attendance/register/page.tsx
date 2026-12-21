@@ -51,7 +51,7 @@ export default async function AttendanceRegisterPage({
         .eq("session_id", session.id)
     : { data: [] as any[] };
 
-  const className = `${cls.class_name}${cls.section ? ` / ${cls.section}` : ""}`;
+  const className = cls.class_name + (cls.section ? " / " + cls.section : "");
   const canLock = profile.role === "admin" || profile.role === "supervisor";
 
   return (
@@ -90,6 +90,9 @@ export default async function AttendanceRegisterPage({
         <AttendanceRegister
           classId={classId}
           attendanceDate={attendanceDate}
+          className={className}
+          userId={profile.user_id}
+          schoolId={profile.school_id}
           students={students as any}
           initialRecords={(records || []) as any}
           initialNotes={session?.notes || ""}

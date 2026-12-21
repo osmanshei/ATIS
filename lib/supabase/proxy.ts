@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_SESSION_COOKIE, isAppSessionValid } from "@/lib/session";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+const PUBLIC_PATHS = ["/login", "/auth", "/offline"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -30,12 +30,9 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
+    (path) => pathname === path || pathname.startsWith(path + "/"),
   );
 
-  // getClaims verifies the Supabase JWT. The signed ATIS cookie is bound to
-  // its session_id, so a client cannot forge or reuse a timestamp for another
-  // Supabase session to extend the six-hour absolute limit.
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   const userIsAuthenticated = Boolean(claims?.sub);

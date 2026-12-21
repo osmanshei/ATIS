@@ -1,8 +1,10 @@
 const CACHE_PREFIX = "atis-static-";
 const CACHE_NAME = "atis-static-v1";
 const OFFLINE_URL = "/offline.html";
+const OFFLINE_ATTENDANCE_URL = "/offline/attendance";
 const PRECACHE_URLS = [
   OFFLINE_URL,
+  OFFLINE_ATTENDANCE_URL,
   "/manifest.webmanifest",
   "/atis-pwa-icon.svg",
   "/atis-logo.svg",
@@ -45,6 +47,27 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate" && url.pathname === OFFLINE_ATTENDANCE_URL) {
+    const cacheKey = new Request(new URL(OFFLINE_ATTENDANCE_URL, self.location.origin).toString());
+    event.respondWith(
+      fetch(request)
+        .then(async (response) => {
+          if (response.ok) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(cacheKey, response.clone());
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cached = await caches.match(cacheKey);
+          if (cached) return cached;
+          const fallback = await caches.match(OFFLINE_URL);
+          return fallback || Response.error();
+        }),
+    );
+    return;
+  }
 
   // Never cache authenticated pages, API responses, Supabase data, or user files.
   if (request.mode === "navigate") {

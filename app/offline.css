@@ -42,6 +42,72 @@
   border-left: 1px solid currentColor;
 }
 
+.connection-sync-button {
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--green-100);
+  color: var(--green-800);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.connection-sync-button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.connection-sync-message {
+  display: none;
+}
+
+.offline-workspace {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 18px 0 36px;
+}
+
+.offline-workspace-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.offline-workspace-brand img {
+  width: 42px;
+  height: 42px;
+}
+
+.offline-workspace-brand > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.offline-workspace-brand small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.offline-workspace-brand .connection-status {
+  margin-left: auto;
+}
+
+.offline-workspace .page-head {
+  margin-bottom: 18px;
+}
+
+.offline-workspace .attendance-notes {
+  margin-top: 18px;
+}
+
 @media (max-width: 640px) {
   .topbar-tools {
     gap: 7px;
@@ -53,7 +119,31 @@
     font-size: 11px;
   }
 
-  .connection-status-pending {
+  .connection-status-pending,
+  .connection-sync-message {
     display: none;
+  }
+
+  .connection-sync-button {
+    font-size: 10px;
+    padding: 3px 5px;
+  }
+
+  .offline-workspace {
+    padding-top: 8px;
+  }
+
+  .offline-workspace-brand {
+    gap: 8px;
+    padding: 9px;
+  }
+
+  .offline-workspace-brand img {
+    width: 34px;
+    height: 34px;
+  }
+
+  .offline-workspace-brand small {
+    font-size: 10px;
   }
 }

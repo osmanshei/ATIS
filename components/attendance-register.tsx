@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { saveAttendanceAction } from "@/app/(protected)/attendance/actions";
+import { saveScopedOfflineData } from "@/lib/offline/store";
 
 type AttendanceStatus = "present" | "absent" | "late" | "excused" | "sick";
 
@@ -30,6 +31,9 @@ const OPTIONS: { value: AttendanceStatus; label: string; short: string }[] = [
 export function AttendanceRegister({
   classId,
   attendanceDate,
+  className,
+  userId,
+  schoolId,
   students,
   initialRecords,
   initialNotes,
@@ -37,6 +41,9 @@ export function AttendanceRegister({
 }: {
   classId: string;
   attendanceDate: string;
+  className: string;
+  userId: string;
+  schoolId: string;
   students: StudentRow[];
   initialRecords: InitialRecord[];
   initialNotes: string;
@@ -53,6 +60,38 @@ export function AttendanceRegister({
       students.map((s) => [s.id, initialMap.get(s.id)?.remark || ""]),
     ),
   );
+  const [offlineReady, setOfflineReady] = useState(false);
+  const [offlinePreparationError, setOfflinePreparationError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const cacheKey = "attendance:" + classId + ":" + attendanceDate;
+
+    saveScopedOfflineData(userId, schoolId, cacheKey, {
+      classId,
+      attendanceDate,
+      className,
+      students,
+      initialRecords,
+      initialNotes,
+      locked,
+      cachedAt: new Date().toISOString(),
+    })
+      .then(() => {
+        if (active) setOfflineReady(true);
+      })
+      .catch((error) => {
+        if (active) {
+          setOfflinePreparationError(
+            error instanceof Error ? error.message : "Offline register could not be prepared on this device.",
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId, schoolId, classId, attendanceDate, className, students, initialRecords, initialNotes, locked]);
 
   const counts = useMemo(() => {
     const out: Record<AttendanceStatus, number> = {
@@ -81,6 +120,12 @@ export function AttendanceRegister({
     );
   }
 
+  const offlineHref =
+    "/offline/attendance?class=" +
+    encodeURIComponent(classId) +
+    "&date=" +
+    encodeURIComponent(attendanceDate);
+
   return (
     <form action={saveAttendanceAction}>
       <input type="hidden" name="class_id" value={classId} />
@@ -102,6 +147,13 @@ export function AttendanceRegister({
           <button className="button secondary compact" type="button" onClick={() => markAll("absent")} disabled={locked}>
             Mark all absent
           </button>
+          {offlineReady ? (
+            <a className="button secondary compact" href={offlineHref} target="_blank" rel="noreferrer">
+              Open offline workspace
+            </a>
+          ) : (
+            <span className="muted">{offlinePreparationError || "Preparing offline register…"}</span>
+          )}
         </div>
       </div>
 
@@ -128,7 +180,7 @@ export function AttendanceRegister({
                     key={option.value}
                     type="button"
                     title={option.label}
-                    className={`attendance-status ${option.value} ${current === option.value ? "selected" : ""}`}
+                    className={"attendance-status " + option.value + (current === option.value ? " selected" : "")}
                     onClick={() =>
                       !locked &&
                       setStatuses((prev) => ({ ...prev, [student.id]: option.value }))
@@ -172,6 +224,9 @@ export function AttendanceRegister({
         ) : (
           <div className="notice">This register is locked. Admin or Supervisor must unlock it before changes can be saved.</div>
         )}
+        {offlineReady ? (
+          <p className="muted">The class list and saved register have been prepared on this device. Open the offline workspace once while connected so its app files are also available without internet. Save any unsaved changes above before switching workspaces.</p>
+        ) : null}
       </div>
     </form>
   );

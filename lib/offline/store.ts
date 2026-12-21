@@ -47,9 +47,21 @@ export type OfflineOperation<T = unknown> = {
   lastError: string | null;
 };
 
+export type OfflineAccessLease = {
+  userId: string;
+  schoolId: string;
+  fullName: string;
+  role: string;
+  deviceId: string;
+  issuedAt: number;
+  expiresAt: number;
+  modules: OfflineModule[];
+};
+
 const DATABASE_NAME = "atis-offline";
 const DATABASE_VERSION = 1;
 const QUEUE_UPDATED_EVENT = "atis:offline-queue-updated";
+const OFFLINE_LEASE_DURATION_MS = 8 * 60 * 60 * 1000;
 
 let databasePromise: Promise<IDBDatabase> | null = null;
 
@@ -88,7 +100,10 @@ function openDatabase(): Promise<IDBDatabase> {
 
     request.onsuccess = () => {
       const database = request.result;
-      database.onversionchange = () => database.close();
+      database.onversionchange = () => {
+        database.close();
+        databasePromise = null;
+      };
       resolve(database);
     };
 
@@ -221,6 +236,25 @@ function notifyQueueUpdated() {
   }
 }
 
+async function readMeta(key: string): Promise<string | null> {
+  const database = await openDatabase();
+  const transaction = database.transaction("meta", "readonly");
+  const done = transactionDone(transaction);
+  const row = await requestResult(
+    transaction.objectStore("meta").get(key) as IDBRequest<MetaRow | undefined>,
+  );
+  await done;
+  return row?.value || null;
+}
+
+async function writeMeta(key: string, value: string) {
+  const database = await openDatabase();
+  const transaction = database.transaction("meta", "readwrite");
+  const done = transactionDone(transaction);
+  await requestResult(transaction.objectStore("meta").put({ key, value } satisfies MetaRow));
+  await done;
+}
+
 export async function getOfflineQueueCount(userId: string, schoolId: string) {
   const scope = makeScope(userId, schoolId);
   const database = await openDatabase();
@@ -288,6 +322,34 @@ export async function enqueueOfflineOperation<T>(
   await done;
   notifyQueueUpdated();
   return row.id;
+}
+
+export async function replaceOfflineOperationPayload<T>(
+  userId: string,
+  schoolId: string,
+  operationId: string,
+  payload: T,
+) {
+  const scope = makeScope(userId, schoolId);
+  const encrypted = await encryptValue(scope, payload);
+  const database = await openDatabase();
+  const transaction = database.transaction("outbox", "readwrite");
+  const done = transactionDone(transaction);
+  const store = transaction.objectStore("outbox");
+  const row = await requestResult(store.get(operationId) as IDBRequest<QueueRow | undefined>);
+
+  if (!row || row.scope !== scope) {
+    await done;
+    return false;
+  }
+
+  row.payload = encrypted;
+  row.status = "pending";
+  row.lastError = null;
+  store.put(row);
+  await done;
+  notifyQueueUpdated();
+  return true;
 }
 
 export async function updateOfflineOperation(
@@ -372,33 +434,78 @@ export async function readScopedOfflineData<T>(
 }
 
 export async function getOfflineDeviceId() {
-  const database = await openDatabase();
-  const transaction = database.transaction("meta", "readonly");
-  const done = transactionDone(transaction);
-  const row = await requestResult(
-    transaction.objectStore("meta").get("device-id") as IDBRequest<MetaRow | undefined>,
-  );
-  await done;
-  if (row?.value) return row.value;
+  const existing = await readMeta("device-id");
+  if (existing) return existing;
 
   const value = crypto.randomUUID();
-  const writeTransaction = database.transaction("meta", "readwrite");
-  const writeDone = transactionDone(writeTransaction);
+  const database = await openDatabase();
+  const transaction = database.transaction("meta", "readwrite");
+  const done = transactionDone(transaction);
+
   try {
     await requestResult(
-      writeTransaction.objectStore("meta").add({ key: "device-id", value } satisfies MetaRow),
+      transaction.objectStore("meta").add({ key: "device-id", value } satisfies MetaRow),
     );
-    await writeDone;
+    await done;
     return value;
   } catch (error) {
-    await writeDone.catch(() => undefined);
-    const retryTransaction = database.transaction("meta", "readonly");
-    const retryDone = transactionDone(retryTransaction);
-    const retryRow = await requestResult(
-      retryTransaction.objectStore("meta").get("device-id") as IDBRequest<MetaRow | undefined>,
-    );
-    await retryDone;
-    if (retryRow?.value) return retryRow.value;
+    await done.catch(() => undefined);
+    const retry = await readMeta("device-id");
+    if (retry) return retry;
     throw error;
+  }
+}
+
+export async function saveOfflineAccessLease(
+  userId: string,
+  schoolId: string,
+  fullName: string,
+  role: string,
+) {
+  const scope = makeScope(userId, schoolId);
+  const deviceId = await getOfflineDeviceId();
+  const issuedAt = Date.now();
+  const modules: OfflineModule[] =
+    ["admin", "supervisor", "teacher"].includes(role) ? ["attendance"] : [];
+
+  const lease: OfflineAccessLease = {
+    userId,
+    schoolId,
+    fullName,
+    role,
+    deviceId,
+    issuedAt,
+    expiresAt: issuedAt + OFFLINE_LEASE_DURATION_MS,
+    modules,
+  };
+
+  await saveScopedOfflineData(userId, schoolId, "access-lease", lease);
+  await writeMeta("active-scope", scope);
+}
+
+export async function getActiveOfflineLease(): Promise<OfflineAccessLease | null> {
+  try {
+    const scope = await readMeta("active-scope");
+    if (!scope) return null;
+
+    const separator = scope.indexOf(":");
+    if (separator <= 0 || separator === scope.length - 1) return null;
+
+    const schoolId = scope.slice(0, separator);
+    const userId = scope.slice(separator + 1);
+    const lease = await readScopedOfflineData<OfflineAccessLease>(
+      userId,
+      schoolId,
+      "access-lease",
+    );
+
+    if (!lease || lease.expiresAt <= Date.now()) return null;
+    if (lease.userId !== userId || lease.schoolId !== schoolId) return null;
+    if (lease.deviceId !== await getOfflineDeviceId()) return null;
+    if (!lease.modules.includes("attendance")) return null;
+
+    return lease;
+  } catch {
+    return null;
   }
 }
