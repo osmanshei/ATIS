@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { saveAttendanceAction, syncOfflineAttendanceAction } from "@/app/(protected)/attendance/actions";
 import {
   enqueueOfflineMutation,
@@ -51,6 +51,7 @@ export function AttendanceRegister({
   const [offlineMessage, setOfflineMessage] = useState("");
   const [pending, setPending] = useState(0);
   const [savingOffline, setSavingOffline] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
 
   const records = students.map((student) => ({
     student_id: student.id,
@@ -120,13 +121,16 @@ export function AttendanceRegister({
       }
       if (navigator.onLine) await syncQueuedAttendance();
     }
-    const onOnline = () => { void syncQueuedAttendance(); };
+    const onOnline = () => { setIsOnline(true); void syncQueuedAttendance(); };
+    const onOffline = () => setIsOnline(false);
+    setIsOnline(navigator.onLine);
     void restoreAndSync();
     window.addEventListener("online", onOnline);
-    return () => { active = false; window.removeEventListener("online", onOnline); };
+    window.addEventListener("offline", onOffline);
+    return () => { active = false; window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); };
   }, [classId, attendanceDate, userId, schoolId]);
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     if (navigator.onLine) return; // Keep the existing authenticated server-action path online.
     event.preventDefault();
     if (locked || savingOffline) return;
@@ -212,7 +216,7 @@ export function AttendanceRegister({
             placeholder="Optional class-level note for this date" disabled={locked} />
         </div>
         {!locked ? <button className="button" type="submit" disabled={savingOffline}>
-          {savingOffline ? "Saving on this device…" : navigator.onLine ? "Save attendance" : "Save attendance offline"}
+          {savingOffline ? "Saving on this device…" : isOnline ? "Save attendance" : "Save attendance offline"}
         </button> : <div className="notice">This register is locked. Admin or Supervisor must unlock it before changes can be saved.</div>}
       </div>
     </form>
