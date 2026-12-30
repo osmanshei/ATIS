@@ -71,3 +71,32 @@ export async function setAttendanceLockAction(formData: FormData) {
     `/attendance/register?class=${encodeURIComponent(classId)}&date=${encodeURIComponent(attendanceDate)}&ok=${locked ? "Attendance+locked." : "Attendance+unlocked."}`,
   );
 }
+
+
+/**
+ * Sync one locally queued attendance submission after the browser reconnects.
+ * Authentication, role checks and database permissions are re-evaluated here;
+ * the browser never receives a privileged Supabase key.
+ */
+export async function syncOfflineAttendanceAction(input: {
+  classId: string;
+  attendanceDate: string;
+  notes: string;
+  records: unknown;
+}) {
+  const { supabase } = await requireProfile(["admin", "supervisor", "teacher"]);
+  if (!input.classId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.attendanceDate) || !Array.isArray(input.records)) {
+    return { ok: false, error: "Invalid offline attendance submission." };
+  }
+  const { error } = await supabase.rpc("save_daily_attendance", {
+    p_class_id: input.classId,
+    p_attendance_date: input.attendanceDate,
+    p_records: input.records,
+    p_notes: input.notes || null,
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/attendance");
+  revalidatePath("/attendance/reports");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
