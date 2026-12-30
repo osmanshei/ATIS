@@ -94,6 +94,8 @@ export default async function AttendanceRegisterPage({
           initialRecords={(records || []) as any}
           initialNotes={session?.notes || ""}
           locked={Boolean(session?.is_locked)}
+          userId={profile.user_id}
+          schoolId={profile.school_id}
         />
       )}
     </>
