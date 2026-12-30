@@ -1,6 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { APP_SESSION_COOKIE, isAppSessionValid } from "@/lib/session";
+import {
+  APP_SESSION_COOKIE,
+  APP_SESSION_DURATION_SECONDS,
+  isAppSessionValid,
+  refreshAppSessionToken,
+} from "@/lib/session";
 
 const PUBLIC_PATHS = ["/login", "/auth"];
 
@@ -33,24 +38,34 @@ export async function updateSession(request: NextRequest) {
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
 
-  // getClaims verifies the Supabase JWT. The signed ATIS cookie is bound to
-  // its session_id, so a client cannot forge or reuse a timestamp for another
-  // Supabase session to extend the six-hour absolute limit.
+  // The signed ATIS cookie enforces both a 30-minute idle timeout and a
+  // six-hour absolute limit, independently of browser cookie persistence.
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   const userIsAuthenticated = Boolean(claims?.sub);
   const sessionId =
     typeof claims?.session_id === "string" ? claims.session_id : null;
-  const hasValidAppSession = isAppSessionValid(
-    request.cookies.get(APP_SESSION_COOKIE)?.value,
-    sessionId,
-  );
+  const sessionCookie = request.cookies.get(APP_SESSION_COOKIE)?.value;
+  const hasValidAppSession = isAppSessionValid(sessionCookie, sessionId);
 
   if (userIsAuthenticated && !hasValidAppSession) {
     await supabase.auth.signOut();
     response.cookies.delete(APP_SESSION_COOKIE);
   } else if (!userIsAuthenticated) {
     response.cookies.delete(APP_SESSION_COOKIE);
+  } else if (sessionId) {
+    // Every authenticated application request refreshes the signed activity
+    // timestamp, while preserving the original issue time (six-hour maximum).
+    const refreshedToken = refreshAppSessionToken(sessionCookie, sessionId);
+    if (refreshedToken) {
+      response.cookies.set(APP_SESSION_COOKIE, refreshedToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: APP_SESSION_DURATION_SECONDS,
+      });
+    }
   }
 
   const isProtectedPath = !isPublic && pathname !== "/";
