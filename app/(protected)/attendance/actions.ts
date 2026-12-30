@@ -85,7 +85,7 @@ export async function syncOfflineAttendanceAction(input: {
   records: unknown;
 }) {
   const { supabase } = await requireProfile(["admin", "supervisor", "teacher"]);
-  if (!input.classId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.attendanceDate) || !Array.isArray(input.records)) {
+  if (!input.classId || !/^\d{4}-\d{2}-\d{2}$/.test(input.attendanceDate) || !Array.isArray(input.records)) {
     return { ok: false, error: "Invalid offline attendance submission." };
   }
   const { error } = await supabase.rpc("save_daily_attendance", {
